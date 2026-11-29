@@ -3,7 +3,6 @@
 	"version": "0.1.2",
 	"type": "module",
 	"description": "YaFE Frontend",
-	"packageManager": "pnpm@12.9.0",
 	"scripts": {
 		"start": "vite",
 		"build": "tsc && vite build",
