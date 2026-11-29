@@ -1,18 +1,18 @@
 FROM node:24-alpine AS builder-frontend
 
 RUN apk --update upgrade && \
-    apk add pnpm && \
     rm -rf /var/cache/apk/*
 
 WORKDIR /src/web
 COPY internal/frontend/app/package.json ./
 COPY internal/frontend/app/pnpm-lock.yaml ./
 COPY internal/frontend/app/pnpm-workspace.yaml ./
+RUN corepack enable && corepack install
 RUN pnpm install --frozen-lockfile
 COPY internal/frontend/app/ ./
 RUN pnpm build
 
-FROM golang:1.26-alpine AS builder-server
+FROM golang:1.26.11-alpine AS builder-server
 
 # Enable automatic toolchain download for Go 1.25+
 ENV GOTOOLCHAIN=auto
