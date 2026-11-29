@@ -69,6 +69,12 @@ scan:
 	@NO_COLOR=1 $(GRYPE) -v -o table --file bin/grype.txt --fail-on critical bin/ || true
 	@cat ./bin/grype.txt
 
+security: security-server security-web
+security-server:
+	govulncheck ./...
+security-web:
+	cd ${WEB_DIR}; $(PNPM) audit --audit-level=high
+
 build: clean dependencies build-web
 	$(GO) build -tags embed -trimpath -ldflags="-s -w" -o ${BIN_DIR}/yafe-${GOOS}-${GOARCH} ${CMD_GO_FILES}
 build-web: dependencies-web
@@ -102,6 +108,7 @@ dev-web: clean dependencies
 	generate \
 	test test-coverage \
 	scan \
+	security security-server security-web \
 	build build-web build-all \
 	build-freebsd-amd64 build-freebsd-arm64 \
 	build-darwin-amd64 build-darwin-arm64 \

@@ -63,6 +63,7 @@
             pname = "yafe";
             inherit version;
             src = ./.;
+            go = pkgs.go_1_26;
             tags = [ "embed" ];
             doCheck = false;
             ldflags = [
@@ -84,8 +85,9 @@
             packages = with pkgs; [
               git-cliff
               gnumake
-              go
+              go_1_26
               golangci-lint
+              govulncheck
               grype
               nodejs_24
               pnpm

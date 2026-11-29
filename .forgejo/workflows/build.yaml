@@ -22,6 +22,11 @@ jobs:
           name: grype.txt
           path: bin/grype.txt
 
+      - name: Native - security
+        shell: bash
+        run: |
+          nix develop --command bash -c "make security"
+
       - name: Native - test
         shell: bash
         run: |
