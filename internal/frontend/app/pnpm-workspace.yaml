@@ -1,3 +1,6 @@
 confirmModulesPurge: false
 allowBuilds:
   unrs-resolver: false
+overrides:
+  path-to-regexp: ">=8.4.0"
+  decode-uri-component: ">=0.5.1"
