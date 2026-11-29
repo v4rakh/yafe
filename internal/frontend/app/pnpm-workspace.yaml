@@ -1,4 +1,3 @@
-confirmModulesPurge: false
 allowBuilds:
   unrs-resolver: false
 overrides:
