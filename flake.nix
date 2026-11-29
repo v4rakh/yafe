@@ -66,6 +66,7 @@
             go = pkgs.go_1_26;
             tags = [ "embed" ];
             doCheck = false;
+            env.CGO_ENABLED = "0";
             ldflags = [
               "-s"
               "-w"
@@ -80,6 +81,45 @@
           };
 
           packages.default = self'.packages.server;
+
+          packages.oci = pkgs.dockerTools.buildLayeredImage {
+            name = "yafe";
+            tag = "build";
+            contents = [
+              pkgs.bash
+              pkgs.cacert
+              pkgs.dockerTools.usrBinEnv
+            ];
+            enableFakechroot = true;
+            fakeRootCommands = ''
+              mkdir -p /data
+              chgrp -R 0 /data
+              chmod -R g=u /data
+            '';
+            config = {
+              Entrypoint = [ "${self'.packages.server}/bin/yafe" ];
+              Cmd = [ "serve" ];
+              User = "65532:0";
+              WorkingDir = "/data";
+              Env = [
+                "YAFE_SOCKET_ENABLED=false"
+                "YAFE_HTTP_ENABLED=true"
+                "YAFE_HTTP_LISTEN=:8080"
+                "YAFE_QUEUE_DIR=/data/queue"
+                "YAFE_FLOWS_DIR=/data/flows"
+                "YAFE_SCHEDULES_DIR=/data/schedules"
+                "SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
+              ];
+              ExposedPorts = {
+                "8080/tcp" = { };
+              };
+              Labels = {
+                "org.opencontainers.image.title" = "YaFE";
+                "org.opencontainers.image.description" = "Yet another Flow Engine";
+                "org.opencontainers.image.source" = "https://git.myservermanager.com/varakh/yafe";
+              };
+            };
+          };
 
           devShells.default = pkgs.mkShell {
             packages = with pkgs; [
