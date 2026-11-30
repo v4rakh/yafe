@@ -88,6 +88,7 @@
             contents = [
               pkgs.bash
               pkgs.cacert
+              pkgs.coreutils
               pkgs.dockerTools.usrBinEnv
             ];
             enableFakechroot = true;
