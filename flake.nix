@@ -95,6 +95,8 @@
               mkdir -p /data
               chgrp -R 0 /data
               chmod -R g=u /data
+              mkdir -p /tmp
+              chmod 1777 /tmp
             '';
             config = {
               Entrypoint = [ "${self'.packages.server}/bin/yafe" ];
