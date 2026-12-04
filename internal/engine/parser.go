@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 
 	"gopkg.in/yaml.v3"
 )
@@ -152,6 +153,9 @@ func ValidateFlow(flow *Flow) error {
 		secrets := step.GetSecrets()
 
 		if name != "" {
+			if !isFileName(name) {
+				return fmt.Errorf("%w: step %d: invalid name %q", ErrPathTraversal, i+1, name)
+			}
 			if prevIdx, exists := stepNames[name]; exists {
 				return fmt.Errorf("%w: %q used in step %d and step %d", ErrDuplicateStepName, name, prevIdx+1, i+1)
 			}
@@ -203,6 +207,11 @@ func ValidateFlow(flow *Flow) error {
 	return nil
 }
 
+// isFileName reports whether name stays in its directory when used as a file name.
+func isFileName(name string) bool {
+	return name != "." && name != ".." && filepath.Base(name) == name
+}
+
 // validateSecrets validates a list of secret declarations.
 func validateSecrets(scope string, secrets []SecretDeclaration) error {
 	seen := make(map[string]bool)
@@ -230,6 +239,11 @@ func validateTools(tools []ToolDeclaration) error {
 	for i, tool := range tools {
 		if tool.Name == "" {
 			return fmt.Errorf("tool %d: %w", i+1, ErrToolNameRequired)
+		}
+
+		// Without URL, the tool is only looked up, which also works with a path
+		if tool.URL != "" && !isFileName(tool.Name) {
+			return fmt.Errorf("%w: tool %d: invalid name %q", ErrPathTraversal, i+1, tool.Name)
 		}
 
 		if seen[tool.Name] {

@@ -574,3 +574,16 @@ steps:
 	require.NoError(t, err)
 	assert.NotNil(t, flow)
 }
+
+func TestParseFlow_RejectsPathsInNames(t *testing.T) {
+	for _, name := range []string{"..", ".", "../../x", "/etc/x", "a/b"} {
+		_, err := ParseFlow([]byte("runs-on: host\nsteps:\n  - {kind: shell, cmd: 'true', name: '" + name + "'}\n"))
+		require.ErrorIs(t, err, ErrPathTraversal, name)
+
+		_, err = ParseFlow([]byte("runs-on: host\ntools:\n  - {name: '" + name + "', url: 'https://example.com/x'}\nsteps:\n  - {kind: shell, cmd: 'true'}\n"))
+		require.ErrorIs(t, err, ErrPathTraversal, name)
+	}
+
+	_, err := ParseFlow([]byte("runs-on: host\ntools:\n  - name: /bin/sh\nsteps:\n  - {kind: shell, cmd: 'true', name: 'Build app v1.2'}\n"))
+	require.NoError(t, err)
+}
