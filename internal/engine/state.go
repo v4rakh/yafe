@@ -19,6 +19,7 @@ type StateManager struct {
 	inputs      map[string]string            // job inputs as YAFE_INPUT_* env vars
 	logWriter   io.Writer
 	toolManager *ToolManager
+	processes   *processGroups // nil = processes left running by steps are not stopped
 }
 
 // NewStateManager creates a new state manager.

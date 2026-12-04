@@ -1,0 +1,13 @@
+# Background process
+# Demonstrates: running a process in the background and waiting for it
+# Note: Without wait, the step ends before the process is finished
+runs-on: host
+steps:
+  - cmd: |
+      (sleep 1; echo "Background process finished") &
+      pid=$!
+      echo "Doing other work"
+      wait "$pid" # also fails the step if the process failed
+    kind: shell
+  - cmd: echo "Next step"
+    kind: shell

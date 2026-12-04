@@ -1095,6 +1095,55 @@ func TestE2E_Examples(t *testing.T) {
 	})
 }
 
+func TestE2E_BackgroundProcess(t *testing.T) {
+	run := func(t *testing.T, flow string) (queue.JobStatus, string) {
+		t.Helper()
+		env := setupE2EEnvironment(t)
+		defer env.cleanup()
+
+		env.addFlow(t, "background", flow)
+		jobID := env.enqueueJob(t, "background", nil)
+		status := env.waitForJob(t, jobID, 10*time.Second)
+		return status, env.getJobLogs(t, jobID)
+	}
+
+	t.Run("with wait finishes before the next step", func(t *testing.T) {
+		flow, err := os.ReadFile(filepath.Join(getExamplesDir(t), "15_background_process.yaml"))
+		require.NoError(t, err)
+
+		status, logs := run(t, string(flow))
+		assert.Equal(t, queue.JobStatusDone, status)
+		assert.Contains(t, logs, "Doing other work\nBackground process finished\nNext step\n")
+	})
+
+	t.Run("without wait does not finish before the next step", func(t *testing.T) {
+		status, logs := run(t, `runs-on: host
+steps:
+  - cmd: (sleep 8; echo "too late") &
+    kind: shell
+  - cmd: echo "Next step"
+    kind: shell
+`)
+		assert.Equal(t, queue.JobStatusDone, status)
+		assert.Contains(t, logs, "Next step")
+		assert.NotContains(t, logs, "too late")
+	})
+
+	t.Run("with wait fails the job if the process fails", func(t *testing.T) {
+		status, logs := run(t, `runs-on: host
+steps:
+  - cmd: |
+      (exit 3) &
+      wait "$!"
+    kind: shell
+  - cmd: echo "Next step"
+    kind: shell
+`)
+		assert.Equal(t, queue.JobStatusFailed, status)
+		assert.NotContains(t, logs, "Next step")
+	})
+}
+
 func TestE2E_ToolDownload(t *testing.T) {
 	t.Run("download and execute tool", func(t *testing.T) {
 		// Set up a test HTTP server to serve the tool binary

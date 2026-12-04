@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/rs/zerolog/log"
 )
@@ -119,7 +120,17 @@ func (s *ShellStep) Execute(ctx context.Context, runID string, state *StateManag
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 	}
-	cmd.Stdin = os.Stdin
+	if state != nil && state.processes != nil {
+		// A new session is also a new process group, which everything started by the step joins
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		defer func() {
+			if cmd.Process != nil {
+				state.processes.Add(cmd.Process.Pid)
+			}
+		}()
+	} else {
+		cmd.Stdin = os.Stdin
+	}
 	cmd.Env = append(os.Environ(), s.Env...)
 
 	// Prepend tools directory to PATH

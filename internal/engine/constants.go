@@ -36,7 +36,8 @@ const (
 
 // Processes left running by steps
 const (
-	leftoverWaitTime = 5 * time.Second // wait for their remaining output
+	leftoverWaitTime     = 5 * time.Second // wait for them to stop, and for their remaining output
+	leftoverPollInterval = 20 * time.Millisecond
 )
 
 // Script file naming

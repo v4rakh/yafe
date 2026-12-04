@@ -21,6 +21,7 @@ type runOptions struct {
 }
 
 // WithLogWriter sets the writer for step stdout/stderr output.
+// Steps then run without a terminal, and processes they leave running are stopped when the flow ends.
 func WithLogWriter(w io.Writer) RunOption {
 	return func(o *runOptions) {
 		o.logWriter = w
@@ -173,6 +174,9 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 		}
 		defer output.Close()
 		state.SetLogWriter(output.writer)
+
+		state.processes = &processGroups{}
+		defer state.processes.Stop()
 	}
 
 	for i, step := range flow.Steps {

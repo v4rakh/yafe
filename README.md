@@ -293,6 +293,12 @@ Additional examples are provided below or inside the `_doc/` folder.
 | `outputs` | `array[StepOutput]`        | No       | `[]`    | Declared outputs to capture after execution           |
 | `secrets` | `array[SecretDeclaration]` | No       | `[]`    | Step-level secrets (override flow-level if same name) |
 
+**Background processes:** A step does not wait for processes it leaves running in the background (`my-command &`), so later
+steps can use them. Use `wait` if they must finish first, see [the example](_doc/examples/15_background_process.yaml).
+
+When a job ends, yafe stops all processes its steps left running, and kills them after 5 seconds. To keep one running, detach
+it and redirect its output (`setsid my-command > /tmp/my.log 2>&1 &`). This does not apply to flows started with `yafe run`.
+
 ### StepOutput Fields
 
 | Field  | Type     | Required | Default | Description                                                  |
