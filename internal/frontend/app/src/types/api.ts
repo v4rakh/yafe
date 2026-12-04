@@ -4,6 +4,28 @@
  */
 
 export interface paths {
+	'/api/v1/profile': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Get current user profile
+		 * @description Returns the authenticated user's profile including username and roles.
+		 *     When authentication is not required, returns an empty profile (username="", roles=[]).
+		 *     Use this endpoint to check authentication status.
+		 */
+		get: operations['getProfile'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/jobs': {
 		parameters: {
 			query?: never;
@@ -120,6 +142,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/flows/{name}/rename': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Rename a flow
+		 * @description Renames an existing flow and updates all schedules that reference it
+		 */
+		post: operations['renameFlow'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/schedules': {
 		parameters: {
 			query?: never;
@@ -216,6 +258,23 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
 	schemas: {
+		/** @description Current user's profile. Empty username indicates no authentication required. */
+		ProfileResponse: {
+			/**
+			 * @description Authenticated user's name. Empty string if authentication is not required.
+			 * @example admin
+			 */
+			username: string;
+			/**
+			 * @description List of roles assigned to the user
+			 * @example [
+			 *       "jobs:read",
+			 *       "jobs:write",
+			 *       "flows:read"
+			 *     ]
+			 */
+			roles: ('jobs:read' | 'jobs:write' | 'flows:read' | 'flows:write' | 'schedules:read' | 'schedules:write')[];
+		};
 		/**
 		 * @description The current status of a job
 		 * @enum {string}
@@ -318,7 +377,8 @@ export interface components {
 			name: string;
 			/**
 			 * @description YAML content of the flow definition
-			 * @example name: my-workflow
+			 * @example runs-on: host
+			 *     name: my-workflow
 			 *     steps:
 			 *       - name: hello
 			 *         kind: shell
@@ -337,6 +397,14 @@ export interface components {
 			 *         cmd: echo "Hello, World!"
 			 */
 			content: string;
+		};
+		/** @description Request to rename a flow */
+		RenameFlowRequest: {
+			/**
+			 * @description New flow name (must be unique and follow naming conventions)
+			 * @example my-renamed-workflow
+			 */
+			new_name: string;
 		};
 		/**
 		 * @description The type of schedule trigger
@@ -407,19 +475,6 @@ export interface components {
 			 */
 			enabled?: boolean;
 		};
-		/** @description Current user's profile */
-		ProfileResponse: {
-			/**
-			 * @description Authenticated user's name. Empty string if authentication is not required.
-			 * @example admin
-			 */
-			username: string;
-			/**
-			 * @description List of roles assigned to the user
-			 * @example ["jobs:read", "jobs:write", "flows:read"]
-			 */
-			roles: string[];
-		};
 		/** @description Schedule details */
 		ScheduleResponse: {
 			/**
@@ -481,6 +536,44 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+	getProfile: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description User profile */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ProfileResponse'];
+				};
+			};
+			/** @description Authentication required but no valid API key provided */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+			/** @description Too many failed logins, applies to all endpoints */
+			429: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+		};
+	};
 	listJobs: {
 		parameters: {
 			query?: {
@@ -555,6 +648,15 @@ export interface operations {
 			};
 			/** @description Flow not found */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+			/** @description Request body too large */
+			413: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -841,6 +943,15 @@ export interface operations {
 					'application/json': components['schemas']['ErrorResponse'];
 				};
 			};
+			/** @description Request body too large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
 			/** @description Internal server error */
 			500: {
 				headers: {
@@ -882,6 +993,76 @@ export interface operations {
 			};
 			/** @description Flow not found */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+			/** @description Internal server error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+		};
+	};
+	renameFlow: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Current flow name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['RenameFlowRequest'];
+			};
+		};
+		responses: {
+			/** @description Flow renamed successfully */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Invalid flow name */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+			/** @description Flow not found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+			/** @description New flow name already exists */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+			/** @description Request body too large */
+			413: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -969,6 +1150,15 @@ export interface operations {
 			};
 			/** @description Schedule already exists */
 			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+			/** @description Request body too large */
+			413: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -1089,6 +1279,15 @@ export interface operations {
 			};
 			/** @description Schedule not found */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+			/** @description Request body too large */
+			413: {
 				headers: {
 					[name: string]: unknown;
 				};
