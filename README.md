@@ -473,11 +473,12 @@ For the full setup, you need the following tools:
 - make to execute commands of the `Makefile`
 - Node and pnpm for the front-end
 
-Quick start is to open two terminals and run each of the commands in one of them:
+Quick start is to open two terminals and run each of the commands in one of them. Start the second one once the first is
+running, as both reinstall the dependencies:
 
 ```shell
 make dev-server
-make dev-frontend
+make dev-web
 ```
 
 ### Git workflow
