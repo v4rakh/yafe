@@ -73,6 +73,7 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 | `YAFE_SOCKET_FILE`                 | Unix socket path                                                                        | -                 |
 | `YAFE_HTTP_ENABLED`                | Enable HTTP listener                                                                    | `true`            |
 | `YAFE_HTTP_LISTEN`                 | HTTP listen address (`:8080` in the docker image)                                       | `127.0.0.1:8080`  |
+| `YAFE_HTTP_MAX_BODY_SIZE`          | Maximum size of API request bodies in bytes, larger ones get `413`                      | `5242880` (5 MB)  |
 | `YAFE_QUEUE_DIR`                   | Queue directory                                                                         | `/data/queue`     |
 | `YAFE_FLOWS_DIR`                   | Flows directory                                                                         | `/data/flows`     |
 | `YAFE_CLEANUP_DONE`                | Retention for completed jobs (e.g., `24h`)                                              | `0` (disabled)    |

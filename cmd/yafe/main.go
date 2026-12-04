@@ -34,15 +34,16 @@ const (
 	Version = "0.1.2"
 
 	// Serve command flags
-	flagQueueDir      = "queue-dir"
-	flagFlowsDir      = "flows-dir"
-	flagCleanupDone   = "cleanup-done"
-	flagCleanupFailed = "cleanup-failed"
-	flagPollInterval  = "poll-interval"
-	flagSocket        = "socket"
-	flagSocketFile    = "socket-file"
-	flagHTTP          = "http"
-	flagHTTPListen    = "http-listen"
+	flagQueueDir        = "queue-dir"
+	flagFlowsDir        = "flows-dir"
+	flagCleanupDone     = "cleanup-done"
+	flagCleanupFailed   = "cleanup-failed"
+	flagPollInterval    = "poll-interval"
+	flagSocket          = "socket"
+	flagSocketFile      = "socket-file"
+	flagHTTP            = "http"
+	flagHTTPListen      = "http-listen"
+	flagHTTPMaxBodySize = "http-max-body-size"
 
 	// Client connection flags (for jobs/flows commands)
 	flagClientSocket = "socket"
@@ -95,6 +96,7 @@ const (
 	envSocketFile           = "YAFE_SOCKET_FILE"
 	envHTTPEnabled          = "YAFE_HTTP_ENABLED"
 	envHTTPListen           = "YAFE_HTTP_LISTEN"
+	envHTTPMaxBodySize      = "YAFE_HTTP_MAX_BODY_SIZE"
 	envQueueDir             = "YAFE_QUEUE_DIR"
 	envFlowsDir             = "YAFE_FLOWS_DIR"
 	envSchedulesDir         = "YAFE_SCHEDULES_DIR"
@@ -262,6 +264,12 @@ var serveCmd = &cli.Command{
 			Value:   "127.0.0.1:8080",
 			Usage:   "HTTP listen address (only used when --http is enabled)",
 			Sources: cli.EnvVars(envHTTPListen),
+		},
+		&cli.Int64Flag{
+			Name:    flagHTTPMaxBodySize,
+			Usage:   "maximum size of API request bodies in bytes",
+			Value:   server.DefaultMaxBodySize,
+			Sources: cli.EnvVars(envHTTPMaxBodySize),
 		},
 		&cli.StringFlag{
 			Name:    flagQueueDir,
@@ -479,6 +487,11 @@ var serveCmd = &cli.Command{
 			return cli.Exit(errors.New("auth required but no authenticator configured (use --auth-file or --auth-user)"), 1)
 		}
 
+		maxBodySize := cmd.Int64(flagHTTPMaxBodySize)
+		if maxBodySize <= 0 {
+			return cli.Exit(fmt.Errorf("--%s must be greater than 0", flagHTTPMaxBodySize), 1)
+		}
+
 		trustedProxies, err := auth.ParseTrustedProxies(cmd.StringSlice(flagAuthTrustedProxies))
 		if err != nil {
 			return cli.Exit(fmt.Errorf("invalid --%s: %w", flagAuthTrustedProxies, err), 1)
@@ -531,6 +544,7 @@ var serveCmd = &cli.Command{
 		serverConfig := server.Config{
 			SocketPath:  socketPath,
 			HTTPAddr:    httpAddr,
+			MaxBodySize: maxBodySize,
 			SocketAuth:  socketAuth,
 			HTTPAuth:    httpAuth,
 			Auth:        authenticator,

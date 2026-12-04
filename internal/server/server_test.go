@@ -1252,3 +1252,17 @@ steps:
 		assert.Equal(t, queue.JobStatusFailed, status)
 	})
 }
+
+func TestServer_MaxBodySize(t *testing.T) {
+	srv := New(nil, nil, nil, Config{MaxBodySize: 20}, nil)
+
+	for body, want := range map[string]int{
+		`{"content":""}`: http.StatusBadRequest,
+		`{"content":"` + strings.Repeat("a", 20) + `"}`: http.StatusRequestEntityTooLarge,
+	} {
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/flows/test", strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		srv.socketHandler.ServeHTTP(rec, req)
+		assert.Equal(t, want, rec.Code)
+	}
+}

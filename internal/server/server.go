@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,6 +26,9 @@ import (
 )
 
 const (
+	// DefaultMaxBodySize is the default limit for API request bodies in bytes.
+	DefaultMaxBodySize = 5 << 20
+
 	shutdownTimeout   = 30 * time.Second
 	readHeaderTimeout = 60 * time.Second
 	contentTypeJSON   = "application/json"
@@ -48,6 +52,8 @@ type SecurityHeadersConfig struct {
 type Config struct {
 	SocketPath string // Unix socket path (required)
 	HTTPAddr   string // HTTP address (optional, empty = disabled)
+
+	MaxBodySize int64 // Limit for API request bodies in bytes (0 = DefaultMaxBodySize)
 
 	// Auth configuration
 	SocketAuth bool               // Require auth for Unix socket
@@ -140,6 +146,8 @@ func (s *Server) buildHandler(authenticator auth.Authenticator, required bool) h
 	var apiHandler http.Handler = apiMux
 	apiHandler = auth.LogAccess(apiHandler)
 	apiHandler = auth.Middleware(authenticator, required, s.config.LoginLimits)(apiHandler)
+
+	apiHandler = http.MaxBytesHandler(apiHandler, cmp.Or(s.config.MaxBodySize, DefaultMaxBodySize))
 
 	// Root mux combines API (with auth) and static files (no auth)
 	rootMux := http.NewServeMux()
@@ -353,8 +361,7 @@ type ErrorResponse struct {
 
 func (s *Server) handleEnqueue(w http.ResponseWriter, r *http.Request) {
 	var req EnqueueRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		s.writeError(w, http.StatusBadRequest, "invalid request body")
+	if !s.readJSON(w, r, &req) {
 		return
 	}
 
@@ -524,6 +531,21 @@ func (s *Server) handleDequeue(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// readJSON decodes the request body, or writes an error response and returns false.
+func (s *Server) readJSON(w http.ResponseWriter, r *http.Request, data any) bool {
+	err := json.NewDecoder(r.Body).Decode(data)
+	if err == nil {
+		return true
+	}
+
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		s.writeError(w, http.StatusRequestEntityTooLarge, "request body too large")
+	} else {
+		s.writeError(w, http.StatusBadRequest, "invalid request body")
+	}
+	return false
+}
+
 func (s *Server) writeJSON(w http.ResponseWriter, code int, data any) {
 	w.Header().Set("Content-Type", contentTypeJSON)
 	w.WriteHeader(code)
@@ -593,8 +615,7 @@ func (s *Server) handleAddFlow(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req AddFlowRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		s.writeError(w, http.StatusBadRequest, "invalid request body")
+	if !s.readJSON(w, r, &req) {
 		return
 	}
 
@@ -650,8 +671,7 @@ func (s *Server) handleRenameFlow(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req RenameFlowRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		s.writeError(w, http.StatusBadRequest, "invalid request body")
+	if !s.readJSON(w, r, &req) {
 		return
 	}
 
@@ -797,8 +817,7 @@ func (s *Server) handleCreateSchedule(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req CreateScheduleRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		s.writeError(w, http.StatusBadRequest, "invalid request body")
+	if !s.readJSON(w, r, &req) {
 		return
 	}
 
@@ -870,8 +889,7 @@ func (s *Server) handleUpdateSchedule(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req UpdateScheduleRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		s.writeError(w, http.StatusBadRequest, "invalid request body")
+	if !s.readJSON(w, r, &req) {
 		return
 	}
 
