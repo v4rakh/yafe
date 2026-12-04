@@ -62,6 +62,10 @@ func (r *FileFlowRegistry) Path(name string) string {
 
 // Exists checks if a flow exists.
 func (r *FileFlowRegistry) Exists(name string) bool {
+	// Other names could point outside the flows directory
+	if ValidateFlowName(name) != nil {
+		return false
+	}
 	_, err := os.Stat(r.Path(name))
 	return err == nil
 }

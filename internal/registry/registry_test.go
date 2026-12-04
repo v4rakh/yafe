@@ -245,6 +245,17 @@ func TestFileFlowRegistry_Exists(t *testing.T) {
 
 		assert.False(t, reg.Exists("nonexistent"))
 	})
+
+	t.Run("returns false for files outside the flows directory", func(t *testing.T) {
+		reg := setupTestRegistry(t)
+		outside := filepath.Join(t.TempDir(), "outside")
+		require.NoError(t, os.WriteFile(outside+".yaml", nil, 0600))
+		name, err := filepath.Rel(reg.Dir(), outside)
+		require.NoError(t, err)
+
+		assert.FileExists(t, reg.Path(name))
+		assert.False(t, reg.Exists(name))
+	})
 }
 
 func TestFileFlowRegistry_Path(t *testing.T) {
