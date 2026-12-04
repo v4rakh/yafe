@@ -317,7 +317,7 @@ var serveCmd = &cli.Command{
 		},
 		&cli.BoolFlag{
 			Name:    flagHTTPAuth,
-			Usage:   "require authentication for HTTP",
+			Usage:   "require authentication for HTTP (always required when --auth-file or --auth-user is set)",
 			Sources: cli.EnvVars(envHTTPAuth),
 		},
 		// Security header flags

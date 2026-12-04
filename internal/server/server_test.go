@@ -599,6 +599,18 @@ func TestServerIntegration_Auth(t *testing.T) {
 	})
 }
 
+func TestServer_HTTPAuthRequiredWhenAuthConfigured(t *testing.T) {
+	base, authenticator := setupTestServerWithAuth(t)
+	srv := New(base.queue, base.registry, nil, Config{Auth: authenticator, HTTPAuth: false}, nil)
+
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/flows/test", strings.NewReader(`{"content":"x"}`))
+	rec := httptest.NewRecorder()
+	srv.httpHandler.ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assert.False(t, base.registry.Exists("test"))
+}
+
 func TestServerIntegration_FullLifecycle(t *testing.T) {
 	t.Run("full job lifecycle: add flow -> enqueue -> get -> delete", func(t *testing.T) {
 		srv := setupTestServer(t)

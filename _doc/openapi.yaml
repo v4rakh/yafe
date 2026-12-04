@@ -716,7 +716,7 @@ components:
       type: apiKey
       in: header
       name: X-Api-Key
-      description: API key for authentication. Required when server is started with --http-auth flag.
+      description: API key for authentication. Required when the server is started with --auth-file or --auth-user.
 
   schemas:
     ProfileResponse:

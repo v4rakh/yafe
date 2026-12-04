@@ -84,7 +84,7 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 | `YAFE_AUTH_ROLE`                   | Single user roles (comma-separated)                                                     | -                 |
 | `YAFE_AUTH_FILE`                   | Path to auth file                                                                       | -                 |
 | `YAFE_AUTH_SOCKET`                 | Require auth for Unix socket                                                            | `false`           |
-| `YAFE_AUTH_HTTP`                   | Require auth for HTTP                                                                   | `false`           |
+| `YAFE_AUTH_HTTP`                   | Require auth for HTTP. Always on when `YAFE_AUTH_USER` or `YAFE_AUTH_FILE` is set       | `false`           |
 | `YAFE_SH_CSP_ENABLED`              | Emit `Content-Security-Policy` header for web interface responses                       | `false`           |
 | `YAFE_SH_CSP_VALUE`                | CSP directive string (defaults to a strict single-origin SPA policy when not set)       | -                 |
 | `YAFE_SH_HSTS_ENABLED`             | Emit `Strict-Transport-Security` header (enable only when end-user connection is HTTPS) | `false`           |
@@ -193,13 +193,13 @@ deployer:$2a$10$...:jobs:write,flows:read
 
 ```shell
 # Using auth file (recommended)
-yafe serve --auth-file /etc/yafe/auth --http-auth
+yafe serve --auth-file /etc/yafe/auth
 
 # Using inline credentials (single user)
-yafe serve --auth-user admin --auth-key '$2a$10$...' --auth-role 'jobs:read,jobs:write,schedules:read' --http-auth
+yafe serve --auth-user admin --auth-key '$2a$10$...' --auth-role 'jobs:read,jobs:write,schedules:read'
 
 # Require auth for both HTTP and Unix socket
-yafe serve --auth-file /etc/yafe/auth --http-auth --socket-auth
+yafe serve --auth-file /etc/yafe/auth --auth-socket
 ```
 
 **Client authentication:**

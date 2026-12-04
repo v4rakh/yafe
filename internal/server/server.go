@@ -51,7 +51,7 @@ type Config struct {
 
 	// Auth configuration
 	SocketAuth bool               // Require auth for Unix socket
-	HTTPAuth   bool               // Require auth for HTTP
+	HTTPAuth   bool               // Require auth for HTTP (always required when Auth is set)
 	Auth       auth.Authenticator // nil = no auth available
 
 	// SecurityHeaders for the web interface
@@ -79,7 +79,8 @@ func New(q queue.Queue, reg registry.FlowRegistry, sched scheduler.Service, conf
 
 	// Build handlers with role requirements
 	s.socketHandler = s.buildHandler(config.Auth, config.SocketAuth)
-	s.httpHandler = s.buildHandler(config.Auth, config.HTTPAuth)
+	// Configured credentials always protect HTTP, otherwise omitting the key would bypass them
+	s.httpHandler = s.buildHandler(config.Auth, config.HTTPAuth || config.Auth != nil)
 
 	return s
 }
