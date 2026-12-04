@@ -54,6 +54,9 @@ type Config struct {
 	HTTPAuth   bool               // Require auth for HTTP (always required when Auth is set)
 	Auth       auth.Authenticator // nil = no auth available
 
+	// LoginLimits for failed logins, zero values use the defaults
+	LoginLimits auth.LoginLimits
+
 	// SecurityHeaders for the web interface
 	SecurityHeaders SecurityHeadersConfig
 }
@@ -136,7 +139,7 @@ func (s *Server) buildHandler(authenticator auth.Authenticator, required bool) h
 	// Apply auth middleware and access logging to API routes
 	var apiHandler http.Handler = apiMux
 	apiHandler = auth.LogAccess(apiHandler)
-	apiHandler = auth.Middleware(authenticator, required)(apiHandler)
+	apiHandler = auth.Middleware(authenticator, required, s.config.LoginLimits)(apiHandler)
 
 	// Root mux combines API (with auth) and static files (no auth)
 	rootMux := http.NewServeMux()

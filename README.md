@@ -85,6 +85,12 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 | `YAFE_AUTH_FILE`                   | Path to auth file                                                                       | -                 |
 | `YAFE_AUTH_SOCKET`                 | Require auth for Unix socket                                                            | `false`           |
 | `YAFE_AUTH_HTTP`                   | Require auth for HTTP. Always on when `YAFE_AUTH_USER` or `YAFE_AUTH_FILE` is set       | `false`           |
+| `YAFE_AUTH_TRUSTED_PROXIES`        | Reverse proxy IPs or CIDR ranges (comma-separated), needed to limit logins per client   | -                 |
+| `YAFE_AUTH_LIMIT_MAX_FAILURES`     | Failed logins per client IP before it gets `429`                                        | `5`               |
+| `YAFE_AUTH_LIMIT_WINDOW`           | Time after which failed logins are forgotten                                            | `1m`              |
+| `YAFE_AUTH_LIMIT_MAX_CLIENTS`      | Client IPs with failed logins to track. When full, new IPs get `429`                    | `10000`           |
+| `YAFE_AUTH_LIMIT_MAX_CHECKS`       | API keys checked at the same time, each keeps one CPU core busy                         | `2`               |
+| `YAFE_AUTH_LIMIT_CHECK_WAIT`       | Time a request waits for its API key to be checked before it gets `429`                 | `5s`              |
 | `YAFE_SH_CSP_ENABLED`              | Emit `Content-Security-Policy` header for web interface responses                       | `false`           |
 | `YAFE_SH_CSP_VALUE`                | CSP directive string (defaults to a strict single-origin SPA policy when not set)       | -                 |
 | `YAFE_SH_HSTS_ENABLED`             | Emit `Strict-Transport-Security` header (enable only when end-user connection is HTTPS) | `false`           |
@@ -201,6 +207,14 @@ yafe serve --auth-user admin --auth-key '$2a$10$...' --auth-role 'jobs:read,jobs
 # Require auth for both HTTP and Unix socket
 yafe serve --auth-file /etc/yafe/auth --auth-socket
 ```
+
+**Failed logins:**
+
+After 5 failed logins within a minute, a client IP gets `429` until the minute is over. Keys which already worked since
+the daemon started are not affected. Change the limits with the `YAFE_AUTH_LIMIT_*` variables.
+
+Behind a reverse proxy, set `YAFE_AUTH_TRUSTED_PROXIES` to the proxy's IP. Otherwise,
+all clients share the proxy's IP and are blocked together.
 
 **Client authentication:**
 

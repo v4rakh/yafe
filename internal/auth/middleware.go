@@ -28,7 +28,10 @@ func writeError(w http.ResponseWriter, code int, message string) {
 // If auth is nil and required is false, all requests pass through.
 // If auth is nil and required is true, all requests are rejected.
 // If auth is not nil, requests with valid API key get user in context.
-func Middleware(auth Authenticator, required bool) func(http.Handler) http.Handler {
+// Clients with too many failed logins are rejected according to limits.
+func Middleware(auth Authenticator, required bool, limits LoginLimits) func(http.Handler) http.Handler {
+	limiter := newLoginLimiter(auth, limits)
+
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			key := r.Header.Get(HeaderAPIKey)
@@ -66,7 +69,16 @@ func Middleware(auth Authenticator, required bool) func(http.Handler) http.Handl
 			}
 
 			// Validate key
-			user := auth.Authenticate(key)
+			user, err := limiter.authenticate(r, key)
+			if err != nil {
+				log.Warn().
+					Str("method", r.Method).
+					Str("path", r.URL.Path).
+					Str("remote", r.RemoteAddr).
+					Msg("Too many login attempts")
+				writeError(w, http.StatusTooManyRequests, err.Error())
+				return
+			}
 			if user == nil {
 				log.Warn().
 					Str("method", r.Method).

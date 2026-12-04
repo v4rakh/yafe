@@ -55,12 +55,18 @@ const (
 	flagRaw    = "raw"
 
 	// Auth flags (serve command)
-	flagAuthUser   = "auth-user"
-	flagAuthKey    = "auth-key"
-	flagAuthRole   = "auth-role"
-	flagAuthFile   = "auth-file"
-	flagSocketAuth = "auth-socket"
-	flagHTTPAuth   = "auth-http"
+	flagAuthUser             = "auth-user"
+	flagAuthKey              = "auth-key"
+	flagAuthRole             = "auth-role"
+	flagAuthFile             = "auth-file"
+	flagSocketAuth           = "auth-socket"
+	flagHTTPAuth             = "auth-http"
+	flagAuthTrustedProxies   = "auth-trusted-proxies"
+	flagAuthLimitMaxFailures = "auth-limit-max-failures"
+	flagAuthLimitWindow      = "auth-limit-window"
+	flagAuthLimitMaxClients  = "auth-limit-max-clients"
+	flagAuthLimitMaxChecks   = "auth-limit-max-checks"
+	flagAuthLimitCheckWait   = "auth-limit-check-wait"
 
 	// Security header flags (serve command)
 	flagShCspEnabled           = "sh-csp-enabled"
@@ -85,22 +91,28 @@ const (
 	envAPIKey = "YAFE_API_KEY" //nolint:gosec
 
 	// Environment variables (serve)
-	envSocketEnabled = "YAFE_SOCKET_ENABLED"
-	envSocketFile    = "YAFE_SOCKET_FILE"
-	envHTTPEnabled   = "YAFE_HTTP_ENABLED"
-	envHTTPListen    = "YAFE_HTTP_LISTEN"
-	envQueueDir      = "YAFE_QUEUE_DIR"
-	envFlowsDir      = "YAFE_FLOWS_DIR"
-	envSchedulesDir  = "YAFE_SCHEDULES_DIR"
-	envCleanupDone   = "YAFE_CLEANUP_DONE"
-	envCleanupFailed = "YAFE_CLEANUP_FAILED"
-	envPollInterval  = "YAFE_POLL_INTERVAL"
-	envAuthUser      = "YAFE_AUTH_USER"
-	envAuthKey       = "YAFE_AUTH_KEY"
-	envAuthRole      = "YAFE_AUTH_ROLE"
-	envAuthFile      = "YAFE_AUTH_FILE"
-	envSocketAuth    = "YAFE_AUTH_SOCKET"
-	envHTTPAuth      = "YAFE_AUTH_HTTP"
+	envSocketEnabled        = "YAFE_SOCKET_ENABLED"
+	envSocketFile           = "YAFE_SOCKET_FILE"
+	envHTTPEnabled          = "YAFE_HTTP_ENABLED"
+	envHTTPListen           = "YAFE_HTTP_LISTEN"
+	envQueueDir             = "YAFE_QUEUE_DIR"
+	envFlowsDir             = "YAFE_FLOWS_DIR"
+	envSchedulesDir         = "YAFE_SCHEDULES_DIR"
+	envCleanupDone          = "YAFE_CLEANUP_DONE"
+	envCleanupFailed        = "YAFE_CLEANUP_FAILED"
+	envPollInterval         = "YAFE_POLL_INTERVAL"
+	envAuthUser             = "YAFE_AUTH_USER"
+	envAuthKey              = "YAFE_AUTH_KEY"
+	envAuthRole             = "YAFE_AUTH_ROLE"
+	envAuthFile             = "YAFE_AUTH_FILE"
+	envSocketAuth           = "YAFE_AUTH_SOCKET"
+	envHTTPAuth             = "YAFE_AUTH_HTTP"
+	envAuthTrustedProxies   = "YAFE_AUTH_TRUSTED_PROXIES"
+	envAuthLimitMaxFailures = "YAFE_AUTH_LIMIT_MAX_FAILURES"
+	envAuthLimitWindow      = "YAFE_AUTH_LIMIT_WINDOW"
+	envAuthLimitMaxClients  = "YAFE_AUTH_LIMIT_MAX_CLIENTS"
+	envAuthLimitMaxChecks   = "YAFE_AUTH_LIMIT_MAX_CHECKS"
+	envAuthLimitCheckWait   = "YAFE_AUTH_LIMIT_CHECK_WAIT"
 
 	// Environment variables (security headers)
 	envShCspEnabled           = "YAFE_SH_CSP_ENABLED"
@@ -320,6 +332,41 @@ var serveCmd = &cli.Command{
 			Usage:   "require authentication for HTTP (always required when --auth-file or --auth-user is set)",
 			Sources: cli.EnvVars(envHTTPAuth),
 		},
+		&cli.StringSliceFlag{
+			Name:    flagAuthTrustedProxies,
+			Usage:   "reverse proxy IPs or CIDR ranges whose X-Forwarded-For header is used to limit failed logins",
+			Sources: cli.EnvVars(envAuthTrustedProxies),
+		},
+		&cli.IntFlag{
+			Name:    flagAuthLimitMaxFailures,
+			Usage:   "failed logins per client IP before it is blocked",
+			Value:   auth.DefaultMaxFailures,
+			Sources: cli.EnvVars(envAuthLimitMaxFailures),
+		},
+		&cli.DurationFlag{
+			Name:    flagAuthLimitWindow,
+			Usage:   "time after which failed logins are forgotten",
+			Value:   auth.DefaultWindow,
+			Sources: cli.EnvVars(envAuthLimitWindow),
+		},
+		&cli.IntFlag{
+			Name:    flagAuthLimitMaxClients,
+			Usage:   "client IPs with failed logins to track, new ones are blocked when exceeded",
+			Value:   auth.DefaultMaxClients,
+			Sources: cli.EnvVars(envAuthLimitMaxClients),
+		},
+		&cli.IntFlag{
+			Name:    flagAuthLimitMaxChecks,
+			Usage:   "API keys checked at the same time",
+			Value:   auth.DefaultMaxChecks,
+			Sources: cli.EnvVars(envAuthLimitMaxChecks),
+		},
+		&cli.DurationFlag{
+			Name:    flagAuthLimitCheckWait,
+			Usage:   "time a request waits for its API key to be checked",
+			Value:   auth.DefaultCheckWait,
+			Sources: cli.EnvVars(envAuthLimitCheckWait),
+		},
 		// Security header flags
 		&cli.BoolFlag{
 			Name:    flagShCspEnabled,
@@ -432,6 +479,22 @@ var serveCmd = &cli.Command{
 			return cli.Exit(errors.New("auth required but no authenticator configured (use --auth-file or --auth-user)"), 1)
 		}
 
+		trustedProxies, err := auth.ParseTrustedProxies(cmd.StringSlice(flagAuthTrustedProxies))
+		if err != nil {
+			return cli.Exit(fmt.Errorf("invalid --%s: %w", flagAuthTrustedProxies, err), 1)
+		}
+		loginLimits := auth.LoginLimits{
+			MaxFailures:    cmd.Int(flagAuthLimitMaxFailures),
+			Window:         cmd.Duration(flagAuthLimitWindow),
+			MaxClients:     cmd.Int(flagAuthLimitMaxClients),
+			MaxChecks:      cmd.Int(flagAuthLimitMaxChecks),
+			CheckWait:      cmd.Duration(flagAuthLimitCheckWait),
+			TrustedProxies: trustedProxies,
+		}
+		if err := loginLimits.Validate(); err != nil {
+			return cli.Exit(err, 1)
+		}
+
 		// Initialize registry
 		reg, err := registry.NewFileFlowRegistry(flowsDir)
 		if err != nil {
@@ -466,11 +529,12 @@ var serveCmd = &cli.Command{
 
 		// Create server with embedded frontend
 		serverConfig := server.Config{
-			SocketPath: socketPath,
-			HTTPAddr:   httpAddr,
-			SocketAuth: socketAuth,
-			HTTPAuth:   httpAuth,
-			Auth:       authenticator,
+			SocketPath:  socketPath,
+			HTTPAddr:    httpAddr,
+			SocketAuth:  socketAuth,
+			HTTPAuth:    httpAuth,
+			Auth:        authenticator,
+			LoginLimits: loginLimits,
 			SecurityHeaders: server.SecurityHeadersConfig{
 				CspEnabled:            cmd.Bool(flagShCspEnabled),
 				CspValue:              cmd.String(flagShCspValue),
