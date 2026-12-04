@@ -331,7 +331,7 @@ inside single quotes or quoted heredocs (`<<'EOF'`). Do not use them in `eval`, 
 a second shell would evaluate the value.
 
 **Note:** Secrets are resolved via templates only (not injected as environment variables). Secret values are masked with
-`***` in yafe's logs.
+`***` in job logs, unless a step transforms them first (e.g., with `base64`).
 
 ### Environment Variables
 

@@ -990,7 +990,7 @@ func TestE2E_Examples(t *testing.T) {
 
 		assert.Equal(t, queue.JobStatusDone, status)
 		logs := env.getJobLogs(t, jobID)
-		assert.Contains(t, logs, "Using API key: secret-key-12345")
+		assert.Contains(t, logs, "Using API key: ***")
 	})
 
 	t.Run("09_secrets_file", func(t *testing.T) {
@@ -1009,7 +1009,7 @@ func TestE2E_Examples(t *testing.T) {
 
 		assert.Equal(t, queue.JobStatusDone, status)
 		logs := env.getJobLogs(t, jobID)
-		assert.Contains(t, logs, "Connecting with password: file-secret-password")
+		assert.Contains(t, logs, "Connecting with password: ***")
 	})
 
 	t.Run("10_secrets_override", func(t *testing.T) {
@@ -1026,8 +1026,8 @@ func TestE2E_Examples(t *testing.T) {
 
 		assert.Equal(t, queue.JobStatusDone, status)
 		logs := env.getJobLogs(t, jobID)
-		assert.Contains(t, logs, "Flow token: flow-token-abc")
-		assert.Contains(t, logs, "Step token (overridden): step-token-xyz")
+		assert.Contains(t, logs, "Flow token: ***")
+		assert.Contains(t, logs, "Step token (overridden): ***")
 	})
 
 	t.Run("11_custom_state_dir", func(t *testing.T) {

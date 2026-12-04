@@ -1,5 +1,7 @@
 package engine
 
+import "time"
+
 // Environment variables injected into steps
 const (
 	EnvYafeState  = "YAFE_STATE"
@@ -29,6 +31,11 @@ const (
 	scriptFileMode = 0755
 	dirMode        = 0755
 	fileMode       = 0644
+)
+
+// Processes left running by steps
+const (
+	leftoverWaitTime = 5 * time.Second // wait for their remaining output
 )
 
 // Script file naming

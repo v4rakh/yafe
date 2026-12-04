@@ -124,9 +124,6 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 
 	// Initialize state manager
 	state := NewStateManager(flow.StateDir, runID)
-	if options.logWriter != nil {
-		state.SetLogWriter(options.logWriter)
-	}
 	if options.inputs != nil {
 		state.SetInputs(options.inputs)
 	}
@@ -168,6 +165,16 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 		}
 	}(flow.RunsOn)
 
+	var output *jobLog
+	if options.logWriter != nil {
+		var err error
+		if output, err = newJobLog(options.logWriter); err != nil {
+			return err
+		}
+		defer output.Close()
+		state.SetLogWriter(output.writer)
+	}
+
 	for i, step := range flow.Steps {
 		// Check for cancellation before each step
 		if err := ctx.Err(); err != nil {
@@ -182,6 +189,10 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 		stepSecrets := flowSecrets.Clone()
 		if err := stepSecrets.Load(step.GetSecrets()); err != nil {
 			return fmt.Errorf("%w: at step %d: loading secrets: %w", ErrStepExecution, i+1, err)
+		}
+
+		if output != nil {
+			output.AddSecrets(stepSecrets)
 		}
 
 		// Resolve templates in step before execution
