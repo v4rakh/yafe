@@ -247,7 +247,7 @@ var serveCmd = &cli.Command{
 		},
 		&cli.StringFlag{
 			Name:    flagHTTPListen,
-			Value:   ":8080",
+			Value:   "127.0.0.1:8080",
 			Usage:   "HTTP listen address (only used when --http is enabled)",
 			Sources: cli.EnvVars(envHTTPListen),
 		},
