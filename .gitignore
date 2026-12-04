@@ -21,10 +21,8 @@ coverage.out
 out/
 
 ### AI ###
-.claude
-CLAUDE.md
+.claude/*local*
 .agents/
-skills-lock.json
 
 ### Misc ###
 .plans/
