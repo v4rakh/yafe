@@ -31,8 +31,7 @@ in
       type = lib.types.attrsOf lib.types.str;
       default = { };
       example = {
-        SERVER_LISTEN = "127.0.0.1";
-        SERVER_PORT = "8080";
+        YAFE_HTTP_LISTEN = "127.0.0.1:8080";
       };
       description = ''
         Environment variables for yafe. Non-sensitive values go here.
