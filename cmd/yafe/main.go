@@ -34,16 +34,17 @@ const (
 	Version = "0.1.2"
 
 	// Serve command flags
-	flagQueueDir        = "queue-dir"
-	flagFlowsDir        = "flows-dir"
-	flagCleanupDone     = "cleanup-done"
-	flagCleanupFailed   = "cleanup-failed"
-	flagPollInterval    = "poll-interval"
-	flagSocket          = "socket"
-	flagSocketFile      = "socket-file"
-	flagHTTP            = "http"
-	flagHTTPListen      = "http-listen"
-	flagHTTPMaxBodySize = "http-max-body-size"
+	flagQueueDir         = "queue-dir"
+	flagFlowsDir         = "flows-dir"
+	flagCleanupDone      = "cleanup-done"
+	flagCleanupFailed    = "cleanup-failed"
+	flagPollInterval     = "poll-interval"
+	flagSocket           = "socket"
+	flagSocketFile       = "socket-file"
+	flagHTTP             = "http"
+	flagHTTPListen       = "http-listen"
+	flagHTTPAllowedHosts = "http-allowed-hosts"
+	flagHTTPMaxBodySize  = "http-max-body-size"
 
 	// Client connection flags (for jobs/flows commands)
 	flagClientSocket = "socket"
@@ -96,6 +97,7 @@ const (
 	envSocketFile           = "YAFE_SOCKET_FILE"
 	envHTTPEnabled          = "YAFE_HTTP_ENABLED"
 	envHTTPListen           = "YAFE_HTTP_LISTEN"
+	envHTTPAllowedHosts     = "YAFE_HTTP_ALLOWED_HOSTS"
 	envHTTPMaxBodySize      = "YAFE_HTTP_MAX_BODY_SIZE"
 	envQueueDir             = "YAFE_QUEUE_DIR"
 	envFlowsDir             = "YAFE_FLOWS_DIR"
@@ -264,6 +266,11 @@ var serveCmd = &cli.Command{
 			Value:   "127.0.0.1:8080",
 			Usage:   "HTTP listen address (only used when --http is enabled)",
 			Sources: cli.EnvVars(envHTTPListen),
+		},
+		&cli.StringSliceFlag{
+			Name:    flagHTTPAllowedHosts,
+			Usage:   "domains yafe is reachable at, required when using one without authentication",
+			Sources: cli.EnvVars(envHTTPAllowedHosts),
 		},
 		&cli.Int64Flag{
 			Name:    flagHTTPMaxBodySize,
@@ -542,13 +549,14 @@ var serveCmd = &cli.Command{
 
 		// Create server with embedded frontend
 		serverConfig := server.Config{
-			SocketPath:  socketPath,
-			HTTPAddr:    httpAddr,
-			MaxBodySize: maxBodySize,
-			SocketAuth:  socketAuth,
-			HTTPAuth:    httpAuth,
-			Auth:        authenticator,
-			LoginLimits: loginLimits,
+			SocketPath:   socketPath,
+			HTTPAddr:     httpAddr,
+			MaxBodySize:  maxBodySize,
+			AllowedHosts: cmd.StringSlice(flagHTTPAllowedHosts),
+			SocketAuth:   socketAuth,
+			HTTPAuth:     httpAuth,
+			Auth:         authenticator,
+			LoginLimits:  loginLimits,
 			SecurityHeaders: server.SecurityHeadersConfig{
 				CspEnabled:            cmd.Bool(flagShCspEnabled),
 				CspValue:              cmd.String(flagShCspValue),

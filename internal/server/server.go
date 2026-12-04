@@ -53,7 +53,8 @@ type Config struct {
 	SocketPath string // Unix socket path (required)
 	HTTPAddr   string // HTTP address (optional, empty = disabled)
 
-	MaxBodySize int64 // Limit for API request bodies in bytes (0 = DefaultMaxBodySize)
+	AllowedHosts []string // Domains the HTTP server is reachable at, only checked when Auth is nil
+	MaxBodySize  int64    // Limit for API request bodies in bytes (0 = DefaultMaxBodySize)
 
 	// Auth configuration
 	SocketAuth bool               // Require auth for Unix socket
@@ -90,6 +91,9 @@ func New(q queue.Queue, reg registry.FlowRegistry, sched scheduler.Service, conf
 	s.socketHandler = s.buildHandler(config.Auth, config.SocketAuth)
 	// Configured credentials always protect HTTP, otherwise omitting the key would bypass them
 	s.httpHandler = s.buildHandler(config.Auth, config.HTTPAuth || config.Auth != nil)
+	if config.Auth == nil {
+		s.httpHandler = s.browserProtection(s.httpHandler)
+	}
 
 	return s
 }

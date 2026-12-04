@@ -73,6 +73,7 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 | `YAFE_SOCKET_FILE`                 | Unix socket path                                                                        | -                 |
 | `YAFE_HTTP_ENABLED`                | Enable HTTP listener                                                                    | `true`            |
 | `YAFE_HTTP_LISTEN`                 | HTTP listen address (`:8080` in the docker image)                                       | `127.0.0.1:8080`  |
+| `YAFE_HTTP_ALLOWED_HOSTS`          | Domains yafe is reachable at (comma-separated), required when using one without auth    | -                 |
 | `YAFE_HTTP_MAX_BODY_SIZE`          | Maximum size of API request bodies in bytes, larger ones get `413`                      | `5242880` (5 MB)  |
 | `YAFE_QUEUE_DIR`                   | Queue directory                                                                         | `/data/queue`     |
 | `YAFE_FLOWS_DIR`                   | Flows directory                                                                         | `/data/flows`     |
@@ -208,6 +209,12 @@ yafe serve --auth-user admin --auth-key '$2a$10$...' --auth-role 'jobs:read,jobs
 # Require auth for both HTTP and Unix socket
 yafe serve --auth-file /etc/yafe/auth --auth-socket
 ```
+
+**Without authentication:**
+
+Websites you visit can't use your browser to access yafe. For this, yafe only accepts requests to IP addresses, `localhost`
+and names without a dot (e.g., `http://yafe:8080`). To use a domain, add it to `YAFE_HTTP_ALLOWED_HOSTS`. A reverse proxy
+must pass on the original `Host` header.
 
 **Failed logins:**
 
