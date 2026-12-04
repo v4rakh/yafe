@@ -300,7 +300,7 @@ Additional examples are provided below or inside the `_doc/` folder.
 |-------------|----------------------------|----------|---------------------|-------------------------------------------|
 | `runs-on`   | `string`                   | ✅ Yes    | -                   | Execution environment. Valid: `host`      |
 | `steps`     | `array[Step]`              | ✅ Yes    | -                   | Ordered list of executable steps          |
-| `state-dir` | `string`                   | No       | `/tmp/yafe-<runID>` | Directory for state and output files      |
+| `state-dir` | `string`                   | No       | `/tmp/yafe-<runID>` | Directory for state and output files. Deleted after the run, unless it already existed |
 | `secrets`   | `array[SecretDeclaration]` | No       | `[]`                | Flow-level secrets available to all steps |
 
 ### Step Fields

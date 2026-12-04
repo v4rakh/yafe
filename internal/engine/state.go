@@ -19,6 +19,8 @@ type StateManager struct {
 	inputs      map[string]string            // job inputs as YAFE_INPUT_* env vars
 	logWriter   io.Writer
 	toolManager *ToolManager
+	created     []string       // paths to remove with all content on cleanup
+	stepDirs    []string       // created step directories, removed on cleanup if empty
 	processes   *processGroups // nil = processes left running by steps are not stopped
 }
 
@@ -80,6 +82,17 @@ func (s *StateManager) Inputs() map[string]string {
 
 // Initialize creates the state directory structure.
 func (s *StateManager) Initialize() error {
+	// A directory which already exists can contain anything, so only remove what is added to it
+	candidates := []string{s.baseDir}
+	if !isMissing(s.baseDir) {
+		candidates = []string{filepath.Join(s.baseDir, outputsDirName), filepath.Join(s.baseDir, toolsDirName)}
+	}
+	for _, path := range candidates {
+		if isMissing(path) {
+			s.created = append(s.created, path)
+		}
+	}
+
 	if err := os.MkdirAll(s.baseDir, dirMode); err != nil {
 		return fmt.Errorf("creating state directory %s: %w", s.baseDir, err)
 	}
@@ -106,6 +119,9 @@ func (s *StateManager) OutputFile(stepName string) string {
 // PrepareStep creates the step's output directory and output file.
 func (s *StateManager) PrepareStep(stepName string) error {
 	stepDir := s.StepDir(stepName)
+	if isMissing(stepDir) {
+		s.stepDirs = append(s.stepDirs, stepDir)
+	}
 	if err := os.MkdirAll(stepDir, dirMode); err != nil {
 		return fmt.Errorf("creating step directory %s: %w", stepDir, err)
 	}
@@ -230,11 +246,21 @@ func (s *StateManager) SetOutput(stepName, outputName, value string) {
 	s.outputs[stepName][outputName] = value
 }
 
-// Cleanup removes the entire state directory.
+// Cleanup removes everything yafe created. A state directory which existed before the run is kept.
 func (s *StateManager) Cleanup() error {
 	log.Debug().Msgf("Cleaning up state directory at %s", s.baseDir)
-	if err := os.RemoveAll(s.baseDir); err != nil {
-		return fmt.Errorf("removing state directory %s: %w", s.baseDir, err)
+	for _, path := range s.created {
+		if err := os.RemoveAll(path); err != nil {
+			return fmt.Errorf("removing %s: %w", path, err)
+		}
+	}
+	for _, dir := range s.stepDirs {
+		_ = os.Remove(dir) // fails if the step stored files in it, which are kept
 	}
 	return nil
+}
+
+func isMissing(path string) bool {
+	_, err := os.Lstat(path)
+	return os.IsNotExist(err)
 }

@@ -223,3 +223,24 @@ func TestStateManager_CollectOutputs_PathTraversal(t *testing.T) {
 	assert.ErrorIs(t, err, ErrPathTraversal)
 	assert.Contains(t, err.Error(), "escapes state directory")
 }
+
+func TestStateManager_Cleanup_KeepsExistingDir(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "important.txt"), nil, 0600))
+	require.NoError(t, os.Mkdir(filepath.Join(dir, toolsDirName), 0700)) // not created by yafe
+
+	sm := NewStateManager(dir, "test-run")
+	require.NoError(t, sm.Initialize())
+	require.NoError(t, sm.PrepareStep("empty"))
+	require.NoError(t, sm.PrepareStep("build"))
+	require.NoError(t, os.WriteFile(filepath.Join(sm.StepDir("build"), "artifact"), nil, 0600))
+	require.NoError(t, sm.Cleanup())
+
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	var names []string
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	assert.Equal(t, []string{toolsDirName, "build", "important.txt"}, names)
+}
