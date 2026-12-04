@@ -144,7 +144,7 @@ func (m *ToolManager) resolveDownloadedTool(decl ToolDeclaration) error {
 			}
 		}
 
-		if err := os.Chmod(toolPath, scriptFileMode); err != nil {
+		if err := os.Chmod(toolPath, toolFileMode); err != nil {
 			return fmt.Errorf("making tool %s executable: %w", decl.Name, err)
 		}
 	}
@@ -278,7 +278,7 @@ func (m *ToolManager) extractArchiveByURL(archive, url, destDir, toolName, binar
 
 	// Make binary executable
 	toolPath := filepath.Join(destDir, toolName)
-	if err := os.Chmod(toolPath, scriptFileMode); err != nil {
+	if err := os.Chmod(toolPath, toolFileMode); err != nil {
 		return fmt.Errorf("making extracted tool %s executable: %w", toolName, err)
 	}
 

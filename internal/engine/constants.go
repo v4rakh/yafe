@@ -28,7 +28,8 @@ const (
 const (
 	defaultShell   = "bash"
 	shellShebang   = "/usr/bin/env"
-	scriptFileMode = 0755
+	toolFileMode   = 0755
+	scriptFileMode = 0700 // scripts contain resolved secrets
 	dirMode        = 0755
 	fileMode       = 0644
 )

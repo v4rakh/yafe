@@ -77,3 +77,18 @@ steps:
 	require.NoError(t, e.Run(context.Background(), flow, WithLogWriter(&out)))
 	assert.Equal(t, "***\n***\n***\n***\n", out.String())
 }
+
+func TestShellStep_ScriptIsPrivate(t *testing.T) {
+	e := NewEngine()
+	flow, err := e.LoadBytes([]byte(`
+runs-on: host
+steps:
+  - kind: shell
+    cmd: ls -l "$0" | cut -c1-10
+`))
+	require.NoError(t, err)
+
+	var out bytes.Buffer
+	require.NoError(t, e.Run(context.Background(), flow, WithLogWriter(&out)))
+	assert.Equal(t, "-rwx------\n", out.String())
+}
