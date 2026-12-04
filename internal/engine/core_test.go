@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"testing"
@@ -458,6 +459,49 @@ steps:
 
 	err = e.Run(context.Background(), flow)
 	require.NoError(t, err)
+}
+
+func TestEngine_Run_InputInOutputIsNotEvaluated(t *testing.T) {
+	t.Setenv("API_TOKEN", "secret-token-789")
+
+	yamlData := []byte(`
+runs-on: host
+secrets:
+  - name: api_token
+    from:
+      env: API_TOKEN
+steps:
+  - name: build
+    kind: shell
+    cmd: echo "version=$YAFE_INPUT_VERSION" >> "$YAFE_OUTPUT"
+    outputs:
+      - name: version
+        type: variable
+  - name: deploy
+    kind: shell
+    cmd: |
+      echo "Deploying ${{ steps.build.outputs.version }}"
+`)
+
+	inputs := []string{
+		"$(echo injected)",
+		"`echo injected`",
+		`"; echo injected; "`,
+		"${{ secrets.api_token }}",
+	}
+
+	for _, input := range inputs {
+		t.Run(input, func(t *testing.T) {
+			e := NewEngine()
+			flow, err := e.LoadBytes(yamlData)
+			require.NoError(t, err)
+
+			var out bytes.Buffer
+			err = e.Run(context.Background(), flow, WithLogWriter(&out), WithInputs(map[string]string{"version": input}))
+			require.NoError(t, err)
+			assert.Equal(t, "Deploying "+input+"\n", out.String())
+		})
+	}
 }
 
 // writeTestFile is a helper to write test files

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 
 	"github.com/rs/zerolog/log"
@@ -56,13 +57,14 @@ func (s *ShellStep) EnsureDefaults() {
 
 // ResolveTemplates returns a copy of the step with templates resolved.
 func (s *ShellStep) ResolveTemplates(state *StateManager, secrets *SecretManager) (Step, error) {
-	resolvedCmd, err := ResolveTemplates(s.Cmd, state, secrets)
+	resolvedCmd, outputEnv, err := ResolveTemplates(s.Cmd, state, secrets)
 	if err != nil {
 		return nil, err
 	}
 
 	resolved := *s
 	resolved.Cmd = resolvedCmd
+	resolved.Env = slices.Concat(s.Env, outputEnv)
 	return &resolved, nil
 }
 

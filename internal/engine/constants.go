@@ -4,6 +4,9 @@ package engine
 const (
 	EnvYafeState  = "YAFE_STATE"
 	EnvYafeOutput = "YAFE_OUTPUT"
+
+	// envStepOutputPrefix names the variables that carry referenced step outputs
+	envStepOutputPrefix = "YAFE_STEP_OUTPUT_"
 )
 
 // State directory constants

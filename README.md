@@ -326,6 +326,10 @@ Reference outputs and secrets in commands using `${{ }}` syntax:
 | `${{ steps.<name>.outputs.<output> }}` | Reference a previous step's output |
 | `${{ secrets.<name> }}`                | Reference a declared secret        |
 
+**Note:** Output references are passed as shell variables, so their values are never run as code. They do not expand
+inside single quotes or quoted heredocs (`<<'EOF'`). Do not use them in `eval`, `bash -c "..."` or `ssh host "..."`, where
+a second shell would evaluate the value.
+
 **Note:** Secrets are resolved via templates only (not injected as environment variables). Secret values are masked with
 `***` in yafe's logs.
 

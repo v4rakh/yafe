@@ -94,10 +94,11 @@ func TestResolveTemplates_OutputsOnly(t *testing.T) {
 	state.SetOutput("build", "version", "1.0.0")
 
 	input := `echo "Deploying ${{ steps.build.outputs.version }}"`
-	result, err := ResolveTemplates(input, state, nil)
+	result, env, err := ResolveTemplates(input, state, nil)
 
 	require.NoError(t, err)
-	assert.Equal(t, `echo "Deploying 1.0.0"`, result)
+	assert.Equal(t, `echo "Deploying ${YAFE_STEP_OUTPUT_0}"`, result)
+	assert.Equal(t, []string{"YAFE_STEP_OUTPUT_0=1.0.0"}, env)
 }
 
 func TestResolveTemplates_MultipleOutputs(t *testing.T) {
@@ -106,10 +107,11 @@ func TestResolveTemplates_MultipleOutputs(t *testing.T) {
 	state.SetOutput("build", "artifact", "/tmp/build/artifact.zip")
 
 	input := `echo "${{ steps.build.outputs.version }}" && unzip ${{ steps.build.outputs.artifact }}`
-	result, err := ResolveTemplates(input, state, nil)
+	result, env, err := ResolveTemplates(input, state, nil)
 
 	require.NoError(t, err)
-	assert.Equal(t, `echo "1.0.0" && unzip /tmp/build/artifact.zip`, result)
+	assert.Equal(t, `echo "${YAFE_STEP_OUTPUT_0}" && unzip ${YAFE_STEP_OUTPUT_1}`, result)
+	assert.Equal(t, []string{"YAFE_STEP_OUTPUT_0=1.0.0", "YAFE_STEP_OUTPUT_1=/tmp/build/artifact.zip"}, env)
 }
 
 func TestResolveTemplates_SecretsOnly(t *testing.T) {
@@ -118,10 +120,11 @@ func TestResolveTemplates_SecretsOnly(t *testing.T) {
 	secrets.Set("api_key", "secret123")
 
 	input := `curl -H "Authorization: ${{ secrets.api_key }}"`
-	result, err := ResolveTemplates(input, state, secrets)
+	result, env, err := ResolveTemplates(input, state, secrets)
 
 	require.NoError(t, err)
 	assert.Equal(t, `curl -H "Authorization: secret123"`, result)
+	assert.Empty(t, env)
 }
 
 func TestResolveTemplates_OutputsAndSecrets(t *testing.T) {
@@ -132,17 +135,18 @@ func TestResolveTemplates_OutputsAndSecrets(t *testing.T) {
 	secrets.Set("api_key", "secret123")
 
 	input := `curl -H "Authorization: ${{ secrets.api_key }}" https://api.example.com/${{ steps.build.outputs.version }}`
-	result, err := ResolveTemplates(input, state, secrets)
+	result, env, err := ResolveTemplates(input, state, secrets)
 
 	require.NoError(t, err)
-	assert.Equal(t, `curl -H "Authorization: secret123" https://api.example.com/1.0.0`, result)
+	assert.Equal(t, `curl -H "Authorization: secret123" https://api.example.com/${YAFE_STEP_OUTPUT_0}`, result)
+	assert.Equal(t, []string{"YAFE_STEP_OUTPUT_0=1.0.0"}, env)
 }
 
 func TestResolveTemplates_MissingOutput(t *testing.T) {
 	state := NewStateManager("", "test-run")
 
 	input := `echo "${{ steps.build.outputs.version }}"`
-	_, err := ResolveTemplates(input, state, nil)
+	_, _, err := ResolveTemplates(input, state, nil)
 
 	require.Error(t, err)
 	assert.ErrorIs(t, err, ErrTemplateInvalidReference)
@@ -153,7 +157,7 @@ func TestResolveTemplates_MissingSecret(t *testing.T) {
 	secrets := NewSecretManager()
 
 	input := `echo "${{ secrets.api_key }}"`
-	_, err := ResolveTemplates(input, state, secrets)
+	_, _, err := ResolveTemplates(input, state, secrets)
 
 	require.Error(t, err)
 	assert.ErrorIs(t, err, ErrSecretNotFound)

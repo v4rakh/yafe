@@ -59,18 +59,24 @@ func ParseSecretTemplates(input string) []SecretRef {
 	return refs
 }
 
-// ResolveTemplates replaces all template references with resolved values.
-func ResolveTemplates(input string, state *StateManager, secrets *SecretManager) (string, error) {
+// ResolveTemplates replaces all template references in a shell command.
+// Output values can contain untrusted data (e.g. job inputs), so they are never written into the command.
+// Each output reference becomes a shell variable expansion, and the returned KEY=value entries must be
+// added to the command's environment.
+func ResolveTemplates(input string, state *StateManager, secrets *SecretManager) (string, []string, error) {
 	result := input
+	var env []string
 
 	// Resolve output references
 	outputRefs := ParseTemplates(input)
-	for _, ref := range outputRefs {
+	for i, ref := range outputRefs {
 		value, found := state.GetOutput(ref.StepName, ref.OutputName)
 		if !found {
-			return "", fmt.Errorf("%w: step %q output %q not found", ErrTemplateInvalidReference, ref.StepName, ref.OutputName)
+			return "", nil, fmt.Errorf("%w: step %q output %q not found", ErrTemplateInvalidReference, ref.StepName, ref.OutputName)
 		}
-		result = strings.Replace(result, ref.Raw, value, 1)
+		name := fmt.Sprintf("%s%d", envStepOutputPrefix, i)
+		env = append(env, name+"="+value)
+		result = strings.Replace(result, ref.Raw, "${"+name+"}", 1)
 	}
 
 	// Resolve secret references
@@ -79,13 +85,13 @@ func ResolveTemplates(input string, state *StateManager, secrets *SecretManager)
 		for _, ref := range secretRefs {
 			value, found := secrets.Get(ref.Name)
 			if !found {
-				return "", fmt.Errorf("%w: secret %q not found", ErrSecretNotFound, ref.Name)
+				return "", nil, fmt.Errorf("%w: secret %q not found", ErrSecretNotFound, ref.Name)
 			}
 			result = strings.Replace(result, ref.Raw, value, 1)
 		}
 	}
 
-	return result, nil
+	return result, env, nil
 }
 
 // ValidateTemplateReferences validates all template references in a flow.
