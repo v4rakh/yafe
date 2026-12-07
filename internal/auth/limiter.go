@@ -61,10 +61,11 @@ type loginLimiter struct {
 	limits LoginLimits
 	checks chan struct{} // slots for concurrent key checks
 
-	mu       sync.Mutex
-	known    map[[sha256.Size]byte]*User // keys which already passed, these skip bcrypt and all limits
-	failures map[netip.Addr]int
-	resetAt  time.Time
+	mu         sync.Mutex
+	known      map[[sha256.Size]byte]*User // keys which already passed, these skip bcrypt and all limits
+	knownUsers uint64                      // generation of the users in known
+	failures   map[netip.Addr]int
+	resetAt    time.Time
 }
 
 func newLoginLimiter(auth Authenticator, limits LoginLimits) *loginLimiter {
@@ -105,12 +106,16 @@ func (l *loginLimiter) authenticate(r *http.Request, key string) (*User, error) 
 		return user, nil
 	}
 
+	generation := l.generation()
 	user := l.auth.Authenticate(key)
 
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if user != nil {
-		l.known[hash] = user
+		// A user checked before a reload may no longer exist
+		if generation == l.generation() {
+			l.known[hash] = user
+		}
 	} else if client.IsValid() {
 		l.failures[client]++
 	}
@@ -122,6 +127,10 @@ func (l *loginLimiter) precheck(hash [sha256.Size]byte, client netip.Addr) (user
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
+	if generation := l.generation(); generation != l.knownUsers {
+		clear(l.known)
+		l.knownUsers = generation
+	}
 	if user := l.known[hash]; user != nil {
 		return user, false
 	}
@@ -138,6 +147,14 @@ func (l *loginLimiter) precheck(hash [sha256.Size]byte, client netip.Addr) (user
 
 	count, tracked := l.failures[client]
 	return nil, count >= l.limits.MaxFailures || (!tracked && len(l.failures) >= l.limits.MaxClients)
+}
+
+// generation changes when the authenticator reloads its users.
+func (l *loginLimiter) generation() uint64 {
+	if reloadable, ok := l.auth.(interface{ Generation() uint64 }); ok {
+		return reloadable.Generation()
+	}
+	return 0
 }
 
 // clientAddr returns the address to limit by, or an invalid address if there is none.

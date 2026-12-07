@@ -469,11 +469,12 @@ var serveCmd = &cli.Command{
 
 		// Build authenticator
 		var authenticator auth.Authenticator
+		var fileAuth *auth.FileAuthenticator
 		if authFile != "" && authUser != "" {
 			return cli.Exit(errors.New("cannot use both --auth-file and --auth-user"), 1)
 		}
 		if authFile != "" {
-			fileAuth, err := auth.NewFileAuthenticator(authFile)
+			fileAuth, err = auth.NewFileAuthenticator(authFile)
 			if err != nil {
 				return cli.Exit(fmt.Errorf("failed to load auth file: %w", err), 1)
 			}
@@ -572,6 +573,10 @@ var serveCmd = &cli.Command{
 		// Handle shutdown
 		ctx, cancel := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 		defer cancel()
+
+		if fileAuth != nil {
+			go fileAuth.Watch(ctx)
+		}
 
 		// Start scheduler
 		if err := sched.Start(ctx); err != nil {

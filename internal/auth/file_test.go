@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -309,4 +311,29 @@ func TestMultiAuthenticator(t *testing.T) {
 
 		assert.Nil(t, user)
 	})
+}
+
+func TestFileAuthenticator_Reload(t *testing.T) {
+	authFile := createTestAuthFile(t, createAuthLine(t, "old", "old-key", "jobs:read"))
+	fileAuth, err := NewFileAuthenticator(authFile)
+	require.NoError(t, err)
+
+	handler := Middleware(fileAuth, true, LoginLimits{})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	status := func(key string) int {
+		r := httptest.NewRequest(http.MethodGet, "/api/v1/jobs", nil)
+		r.Header.Set(HeaderAPIKey, key)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		return w.Code
+	}
+	require.Equal(t, http.StatusOK, status("old-key")) // now remembered by the limiter
+
+	require.NoError(t, os.WriteFile(authFile, []byte(createAuthLine(t, "new", "new-key", "jobs:read")), 0600))
+	fileAuth.reload()
+	assert.Equal(t, http.StatusUnauthorized, status("old-key"), "removed key")
+	assert.Equal(t, http.StatusOK, status("new-key"), "added key")
+
+	require.NoError(t, os.WriteFile(authFile, []byte("invalid"), 0600))
+	fileAuth.reload()
+	assert.Equal(t, http.StatusOK, status("new-key"), "invalid file keeps previous users")
 }

@@ -186,6 +186,10 @@ viewer:$2a$10$...:jobs:read,flows:read,schedules:read
 deployer:$2a$10$...:jobs:write,flows:read
 ```
 
+Changes to the auth file apply within 5 seconds, without a restart. If the changed file is invalid, yafe logs an error
+and keeps the previous users. Replace the file in one step (e.g., write a new file and `mv` it over the old one), otherwise
+yafe may use a half-written file for up to 5 seconds.
+
 **Available roles:**
 
 | Role              | Permissions                                      |
@@ -219,7 +223,7 @@ must pass on the original `Host` header.
 **Failed logins:**
 
 After 5 failed logins within a minute, a client IP gets `429` until the minute is over. Keys which already worked since
-the daemon started are not affected. Change the limits with the `YAFE_AUTH_LIMIT_*` variables.
+the daemon started or the auth file changed are not affected. Change the limits with the `YAFE_AUTH_LIMIT_*` variables.
 
 Behind a reverse proxy, set `YAFE_AUTH_TRUSTED_PROXIES` to the proxy's IP. Otherwise,
 all clients share the proxy's IP and are blocked together.

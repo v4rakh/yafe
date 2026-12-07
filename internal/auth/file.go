@@ -2,15 +2,29 @@ package auth
 
 import (
 	"bufio"
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/rs/zerolog/log"
 )
 
-// FileAuthenticator loads users from a file.
+// authFileCheckInterval is how long a change to the auth file takes to apply.
+const authFileCheckInterval = 5 * time.Second
+
+// FileAuthenticator loads users from a file, and reloads them when the file changes (see Watch).
 type FileAuthenticator struct {
-	users []*User
+	path       string
+	content    []byte // last content read, only used by Watch
+	mu         sync.RWMutex
+	users      []*User
+	generation atomic.Uint64 // counts reloads, so caches of users know when to forget them
 }
 
 // NewFileAuthenticator creates an authenticator from a file.
@@ -18,14 +32,67 @@ type FileAuthenticator struct {
 // Lines starting with # are comments, empty lines are ignored.
 func NewFileAuthenticator(path string) (*FileAuthenticator, error) {
 	//gosec:disable G304 -- Explicitly allowed to use any location
-	file, err := os.Open(path)
+	content, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("opening auth file: %w", err)
 	}
-	defer file.Close() //nolint:errcheck
 
+	users, err := parseUsers(content)
+	if err != nil {
+		return nil, err
+	}
+
+	return &FileAuthenticator{path: path, content: content, users: users}, nil
+}
+
+// Watch reloads the users when the file changes, until ctx is done.
+// A file which can't be read or parsed keeps the previous users.
+func (a *FileAuthenticator) Watch(ctx context.Context) {
+	ticker := time.NewTicker(authFileCheckInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			a.reload()
+		}
+	}
+}
+
+func (a *FileAuthenticator) reload() {
+	content, err := os.ReadFile(a.path)
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to reload auth file, keeping previous users")
+		return
+	}
+	if bytes.Equal(content, a.content) {
+		return
+	}
+	a.content = content // also when invalid, so each change is reported once
+
+	users, err := parseUsers(content)
+	if err != nil {
+		log.Error().Err(err).Msg("Invalid auth file, keeping previous users")
+		return
+	}
+
+	a.mu.Lock()
+	a.users = users
+	a.mu.Unlock()
+	a.generation.Add(1)
+	log.Info().Int("users", len(users)).Msg("Reloaded auth file")
+}
+
+// Generation changes whenever the users are reloaded.
+func (a *FileAuthenticator) Generation() uint64 {
+	return a.generation.Load()
+}
+
+func parseUsers(content []byte) ([]*User, error) {
 	var users []*User
-	scanner := bufio.NewScanner(file)
+	scanner := bufio.NewScanner(bytes.NewReader(content))
 	lineNum := 0
 
 	for scanner.Scan() {
@@ -56,7 +123,7 @@ func NewFileAuthenticator(path string) (*FileAuthenticator, error) {
 		return nil, fmt.Errorf("reading auth file: %w", err)
 	}
 
-	return &FileAuthenticator{users: users}, nil
+	return users, nil
 }
 
 func parseLine(line string) (*User, error) {
@@ -99,7 +166,11 @@ func parseLine(line string) (*User, error) {
 
 // Authenticate finds a user by API key.
 func (a *FileAuthenticator) Authenticate(key string) *User {
-	for _, user := range a.users {
+	a.mu.RLock()
+	users := a.users // reload replaces the slice, so no lock is needed during the slow key checks
+	a.mu.RUnlock()
+
+	for _, user := range users {
 		if user.ValidateKey(key) {
 			return user
 		}
