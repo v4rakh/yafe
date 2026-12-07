@@ -300,14 +300,14 @@ var serveCmd = &cli.Command{
 		},
 		&cli.DurationFlag{
 			Name:    flagCleanupDone,
-			Value:   0,
-			Usage:   "retention period for completed jobs (0 to disable cleanup)",
+			Value:   7 * 24 * time.Hour,
+			Usage:   "retention period for completed jobs (0 to keep them)",
 			Sources: cli.EnvVars(envCleanupDone),
 		},
 		&cli.DurationFlag{
 			Name:    flagCleanupFailed,
-			Value:   0,
-			Usage:   "retention period for failed jobs (0 to disable cleanup)",
+			Value:   30 * 24 * time.Hour,
+			Usage:   "retention period for failed jobs (0 to keep them)",
 			Sources: cli.EnvVars(envCleanupFailed),
 		},
 		&cli.DurationFlag{

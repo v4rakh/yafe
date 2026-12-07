@@ -77,8 +77,8 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 | `YAFE_HTTP_MAX_BODY_SIZE`          | Maximum size of API request bodies in bytes, larger ones get `413`                      | `5242880` (5 MB)  |
 | `YAFE_QUEUE_DIR`                   | Queue directory                                                                         | `/data/queue`     |
 | `YAFE_FLOWS_DIR`                   | Flows directory                                                                         | `/data/flows`     |
-| `YAFE_CLEANUP_DONE`                | Retention for completed jobs (e.g., `24h`)                                              | `0` (disabled)    |
-| `YAFE_CLEANUP_FAILED`              | Retention for failed jobs (e.g., `168h`)                                                | `0` (disabled)    |
+| `YAFE_CLEANUP_DONE`                | Retention for completed jobs, `0` keeps them                                            | `168h` (7 days)   |
+| `YAFE_CLEANUP_FAILED`              | Retention for failed jobs, `0` keeps them                                               | `720h` (30 days)  |
 | `YAFE_POLL_INTERVAL`               | Queue poll interval                                                                     | `1s`              |
 | `YAFE_SCHEDULES_DIR`               | Schedules directory                                                                     | `/data/schedules` |
 | `YAFE_AUTH_USER`                   | Single user name                                                                        | -                 |
