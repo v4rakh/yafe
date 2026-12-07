@@ -17,7 +17,8 @@
     "invalidApiKey": "Invalid API key",
     "login": "Login",
     "logout": "Logout",
-    "missingPermission": "Missing permission: {{permission}}"
+    "missingPermission": "Missing permission: {{permission}}",
+    "tooManyLogins": "Too many failed logins, try again in a minute"
   },
   "buttons": {
     "autoRefresh": "Auto Refresh",

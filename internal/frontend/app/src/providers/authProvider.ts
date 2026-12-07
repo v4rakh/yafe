@@ -1,5 +1,6 @@
 import type { AuthProvider } from '@refinedev/core';
 import type { components } from '../types/api';
+import i18n from '../i18n';
 import { clearPermissionsCache } from './accessControlProvider';
 
 type ProfileResponse = components['schemas']['ProfileResponse'];
@@ -7,6 +8,13 @@ type ProfileResponse = components['schemas']['ProfileResponse'];
 const API_KEY_STORAGE_KEY = 'yafe_api_key';
 const API_URL = '/api/v1';
 const CACHE_DURATION = 300000; // 5 minutes
+
+// Why the last check failed, shown on the login page it redirects to
+let checkError: string | null = null;
+
+export function getCheckError(): string | null {
+	return checkError;
+}
 
 // Profile cache
 let profileCache: {
@@ -48,6 +56,10 @@ export async function fetchProfile(apiKey?: string): Promise<ProfileResponse | n
 			apiKey: currentApiKey
 		};
 		return null;
+	}
+
+	if (response.status === 429) {
+		throw new Error(i18n.t('auth.tooManyLogins'));
 	}
 
 	if (!response.ok) {
@@ -113,6 +125,7 @@ export const authProvider: AuthProvider = {
 
 	check: async () => {
 		const apiKey = getApiKey();
+		checkError = null;
 
 		try {
 			const profile = await fetchProfile(apiKey || undefined);
@@ -136,13 +149,14 @@ export const authProvider: AuthProvider = {
 			return {
 				authenticated: true
 			};
-		} catch {
+		} catch (error) {
+			checkError = error instanceof Error ? error.message : null;
 			return {
 				authenticated: false,
 				redirectTo: '/login',
 				error: {
 					name: 'AuthError',
-					message: 'Failed to verify authentication'
+					message: checkError ?? 'Failed to verify authentication'
 				}
 			};
 		}

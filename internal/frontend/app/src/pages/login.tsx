@@ -1,3 +1,4 @@
+import { getCheckError } from '../providers/authProvider';
 import { KeyOutlined } from '@ant-design/icons';
 import { useLogin } from '@refinedev/core';
 import { Form, Input, Button, Card, Typography, Alert, Space } from 'antd';
@@ -9,7 +10,7 @@ const { Title, Text } = Typography;
 export function LoginPage() {
 	const { t } = useTranslation();
 	const { mutate: login, isPending } = useLogin<{ apiKey: string }>();
-	const [error, setError] = useState<string | null>(null);
+	const [error, setError] = useState<string | null>(getCheckError);
 
 	const onFinish = (values: { apiKey: string }) => {
 		setError(null);
