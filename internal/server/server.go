@@ -61,6 +61,7 @@ type Config struct {
 	HTTPAuth   bool               // Require auth for HTTP (always required when Auth is set)
 	Auth       auth.Authenticator // nil = no API keys
 	OIDC       *auth.OIDCVerifier // nil = no single sign-on
+	Keys       *auth.KeyStore     // nil = no API keys managed at runtime, should also be part of Auth
 
 	// LoginLimits for failed logins, zero values use the defaults
 	LoginLimits auth.LoginLimits
@@ -156,6 +157,20 @@ func (s *Server) buildHandler(authenticator auth.Authenticator, tokens auth.Toke
 		auth.RequireRole(auth.RoleScheduleswrite)(http.HandlerFunc(s.handleEnableSchedule)))
 	apiMux.Handle("POST /api/v1/schedules/{name}/disable",
 		auth.RequireRole(auth.RoleScheduleswrite)(http.HandlerFunc(s.handleDisableSchedule)))
+
+	// API keys endpoints
+	if s.config.Keys != nil {
+		apiMux.Handle("GET /api/v1/keys",
+			auth.RequireRole(auth.RoleKeysread)(http.HandlerFunc(s.handleListKeys)))
+		apiMux.Handle("GET /api/v1/keys/{id}",
+			auth.RequireRole(auth.RoleKeysread)(http.HandlerFunc(s.handleGetKey)))
+		apiMux.Handle("POST /api/v1/keys",
+			auth.RequireRole(auth.RoleKeyswrite)(http.HandlerFunc(s.handleCreateKey)))
+		apiMux.Handle("PUT /api/v1/keys/{id}",
+			auth.RequireRole(auth.RoleKeyswrite)(http.HandlerFunc(s.handleUpdateKey)))
+		apiMux.Handle("DELETE /api/v1/keys/{id}",
+			auth.RequireRole(auth.RoleKeyswrite)(http.HandlerFunc(s.handleDeleteKey)))
+	}
 
 	// Apply auth middleware and access logging to API routes
 	var apiHandler http.Handler = apiMux

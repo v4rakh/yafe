@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -72,6 +73,7 @@ const (
 	flagAuthLimitMaxClients  = "auth-limit-max-clients"
 	flagAuthLimitMaxChecks   = "auth-limit-max-checks"
 	flagAuthLimitCheckWait   = "auth-limit-check-wait"
+	flagAuthKeysFile         = "auth-keys-file"
 	flagAuthOIDCIssuerURL    = "auth-oidc-issuer-url"
 	flagAuthOIDCClientID     = "auth-oidc-client-id"
 	flagAuthOIDCAudience     = "auth-oidc-audience"
@@ -127,6 +129,7 @@ const (
 	envAuthLimitMaxClients  = "YAFE_AUTH_LIMIT_MAX_CLIENTS"
 	envAuthLimitMaxChecks   = "YAFE_AUTH_LIMIT_MAX_CHECKS"
 	envAuthLimitCheckWait   = "YAFE_AUTH_LIMIT_CHECK_WAIT"
+	envAuthKeysFile         = "YAFE_AUTH_KEYS_FILE"
 	envAuthOIDCIssuerURL    = "YAFE_AUTH_OIDC_ISSUER_URL"
 	envAuthOIDCClientID     = "YAFE_AUTH_OIDC_CLIENT_ID"
 	envAuthOIDCAudience     = "YAFE_AUTH_OIDC_AUDIENCE"
@@ -400,6 +403,11 @@ var serveCmd = &cli.Command{
 			Sources: cli.EnvVars(envAuthLimitCheckWait),
 		},
 		&cli.StringFlag{
+			Name:    flagAuthKeysFile,
+			Usage:   "file storing the API keys managed at runtime (default: $XDG_STATE_HOME/yafe/keys.json)",
+			Sources: cli.EnvVars(envAuthKeysFile),
+		},
+		&cli.StringFlag{
 			Name:    flagAuthOIDCIssuerURL,
 			Usage:   "OpenID Connect issuer URL, enables signing in at an identity provider",
 			Sources: cli.EnvVars(envAuthOIDCIssuerURL),
@@ -568,6 +576,21 @@ var serveCmd = &cli.Command{
 			}
 		}
 
+		// API keys can be managed at runtime by whoever has the role, once any credentials are configured
+		var keyStore *auth.KeyStore
+		if authenticator != nil || oidcVerifier != nil {
+			keysFile := cmp.Or(cmd.String(flagAuthKeysFile), filepath.Join(stateHome, "yafe", "keys.json"))
+			keyStore, err = auth.NewKeyStore(keysFile)
+			if err != nil {
+				return cli.Exit(fmt.Errorf("failed to load API keys: %w", err), 1)
+			}
+			if authenticator != nil {
+				authenticator = auth.NewMultiAuthenticator(keyStore, authenticator)
+			} else {
+				authenticator = keyStore
+			}
+		}
+
 		// Warn if auth required but no authenticator configured
 		if (socketAuth || httpAuth) && authenticator == nil {
 			return cli.Exit(errors.New("auth required but no authenticator configured (use --auth-file, --auth-user or --auth-oidc-issuer-url)"), 1)
@@ -636,6 +659,7 @@ var serveCmd = &cli.Command{
 			HTTPAuth:     httpAuth,
 			Auth:         authenticator,
 			OIDC:         oidcVerifier,
+			Keys:         keyStore,
 			LoginLimits:  loginLimits,
 			SecurityHeaders: server.SecurityHeadersConfig{
 				CspEnabled:            cmd.Bool(flagShCspEnabled),

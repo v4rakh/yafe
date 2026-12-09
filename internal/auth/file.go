@@ -227,6 +227,17 @@ func NewMultiAuthenticator(auths ...Authenticator) *MultiAuthenticator {
 	return &MultiAuthenticator{authenticators: auths}
 }
 
+// Generation changes whenever one of the authenticators reloads its users.
+func (a *MultiAuthenticator) Generation() uint64 {
+	var sum uint64
+	for _, auth := range a.authenticators {
+		if reloadable, ok := auth.(interface{ Generation() uint64 }); ok {
+			sum += reloadable.Generation()
+		}
+	}
+	return sum
+}
+
 // Authenticate tries each authenticator in order.
 func (a *MultiAuthenticator) Authenticate(key string) *User {
 	for _, auth := range a.authenticators {

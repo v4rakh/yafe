@@ -131,11 +131,15 @@ func (l *loginLimiter) precheck(hash [sha256.Size]byte, client netip.Addr) (user
 		clear(l.known)
 		l.knownUsers = generation
 	}
+	now := time.Now()
 	if user := l.known[hash]; user != nil {
-		return user, false
+		if !user.Expired(now) {
+			return user, false
+		}
+		delete(l.known, hash)
 	}
 
-	if now := time.Now(); now.After(l.resetAt) {
+	if now.After(l.resetAt) {
 		clear(l.failures)
 		l.resetAt = now.Add(l.limits.Window)
 	}

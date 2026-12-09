@@ -46,6 +46,62 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/keys': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List API keys
+		 * @description Returns the API keys managed at runtime, without their secrets. Requires `keys:read`.
+		 */
+		get: operations['listKeys'];
+		put?: never;
+		/**
+		 * Create an API key
+		 * @description Creates an API key. The key itself is only returned here. Requires `keys:write`, and every role given to the key
+		 *     must be held by the user creating it.
+		 */
+		post: operations['createKey'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/keys/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		/**
+		 * Get an API key
+		 * @description Requires `keys:read`.
+		 */
+		get: operations['getKey'];
+		/**
+		 * Update an API key
+		 * @description Replaces name, roles and expiry of an API key. Requires `keys:write`, and every role given to the key must be
+		 *     held by the user changing it.
+		 */
+		put: operations['updateKey'];
+		post?: never;
+		/**
+		 * Revoke an API key
+		 * @description Requires `keys:write`.
+		 */
+		delete: operations['deleteKey'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/jobs': {
 		parameters: {
 			query?: never;
@@ -279,9 +335,19 @@ export type webhooks = Record<string, never>;
 export interface components {
 	schemas: {
 		/** @enum {string} */
-		Role: 'jobs:read' | 'jobs:write' | 'flows:read' | 'flows:write' | 'schedules:read' | 'schedules:write';
+		Role:
+			| 'jobs:read'
+			| 'jobs:write'
+			| 'flows:read'
+			| 'flows:write'
+			| 'schedules:read'
+			| 'schedules:write'
+			| 'keys:read'
+			| 'keys:write';
 		AuthConfigResponse: {
 			oidc?: components['schemas']['OIDCConfig'];
+			/** @description Whether API keys can be managed at runtime */
+			api_keys: boolean;
 		};
 		/** @description Present when signing in at an identity provider is enabled */
 		OIDCConfig: {
@@ -291,6 +357,38 @@ export interface components {
 			client_id: string;
 			/** @example openid profile email */
 			scopes: string;
+		};
+		APIKey: {
+			/** @example 3f2a9c0d1b4e5f67 */
+			id: string;
+			/** @example ci */
+			name: string;
+			roles: components['schemas']['Role'][];
+			/** @description User who created the key, empty when created without authentication */
+			created_by: string;
+			/** Format: date-time */
+			created_at: string;
+			/**
+			 * Format: date-time
+			 * @description Never expires when missing
+			 */
+			expires_at?: string;
+		};
+		APIKeyRequest: {
+			name: string;
+			roles?: components['schemas']['Role'][];
+			/**
+			 * Format: date-time
+			 * @description Must be in the future. Never expires when missing.
+			 */
+			expires_at?: string;
+		};
+		CreateAPIKeyResponse: components['schemas']['APIKey'] & {
+			/**
+			 * @description The API key to send as X-Api-Key, only shown once
+			 * @example yafe_3f2a9c0d1b4e5f67_...
+			 */
+			key: string;
 		};
 		/** @description Current user's profile. Empty username indicates no authentication required. */
 		ProfileResponse: {
@@ -624,6 +722,190 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['AuthConfigResponse'];
+				};
+			};
+		};
+	};
+	listKeys: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description API keys, oldest first */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['APIKey'][];
+				};
+			};
+			/** @description Missing role */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+		};
+	};
+	createKey: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['APIKeyRequest'];
+			};
+		};
+		responses: {
+			/** @description API key created */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['CreateAPIKeyResponse'];
+				};
+			};
+			/** @description Invalid name, role or expiry */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+			/** @description Missing role, or a role the user doesn't have was given to the key */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+		};
+	};
+	getKey: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description API key */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['APIKey'];
+				};
+			};
+			/** @description API key not found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+		};
+	};
+	updateKey: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['APIKeyRequest'];
+			};
+		};
+		responses: {
+			/** @description API key updated */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['APIKey'];
+				};
+			};
+			/** @description Invalid name, role or expiry */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+			/** @description Missing role, or a role the user doesn't have was given to the key */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+			/** @description API key not found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+		};
+	};
+	deleteKey: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description API key revoked */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description API key not found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
 				};
 			};
 		};

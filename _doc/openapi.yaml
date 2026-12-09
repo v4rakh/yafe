@@ -60,6 +60,146 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthConfigResponse'
 
+  /api/v1/keys:
+    get:
+      summary: List API keys
+      description: Returns the API keys managed at runtime, without their secrets. Requires `keys:read`.
+      operationId: listKeys
+      tags:
+        - Keys
+      responses:
+        '200':
+          description: API keys, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/APIKey'
+        '403':
+          description: Missing role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    post:
+      summary: Create an API key
+      description: |
+        Creates an API key. The key itself is only returned here. Requires `keys:write`, and every role given to the key
+        must be held by the user creating it.
+      operationId: createKey
+      tags:
+        - Keys
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/APIKeyRequest'
+      responses:
+        '201':
+          description: API key created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateAPIKeyResponse'
+        '400':
+          description: Invalid name, role or expiry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Missing role, or a role the user doesn't have was given to the key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/keys/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      summary: Get an API key
+      description: Requires `keys:read`.
+      operationId: getKey
+      tags:
+        - Keys
+      responses:
+        '200':
+          description: API key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIKey'
+        '404':
+          description: API key not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    put:
+      summary: Update an API key
+      description: |
+        Replaces name, roles and expiry of an API key. Requires `keys:write`, and every role given to the key must be
+        held by the user changing it.
+      operationId: updateKey
+      tags:
+        - Keys
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/APIKeyRequest'
+      responses:
+        '200':
+          description: API key updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIKey'
+        '400':
+          description: Invalid name, role or expiry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Missing role, or a role the user doesn't have was given to the key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: API key not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    delete:
+      summary: Revoke an API key
+      description: Requires `keys:write`.
+      operationId: deleteKey
+      tags:
+        - Keys
+      responses:
+        '204':
+          description: API key revoked
+        '404':
+          description: API key not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /api/v1/jobs:
     post:
       summary: Enqueue a new job
@@ -786,12 +926,19 @@ components:
         - "flows:write"
         - "schedules:read"
         - "schedules:write"
+        - "keys:read"
+        - "keys:write"
 
     AuthConfigResponse:
       type: object
+      required:
+        - api_keys
       properties:
         oidc:
           $ref: '#/components/schemas/OIDCConfig'
+        api_keys:
+          type: boolean
+          description: Whether API keys can be managed at runtime
 
     OIDCConfig:
       type: object
@@ -810,6 +957,65 @@ components:
         scopes:
           type: string
           example: "openid profile email"
+
+    APIKey:
+      type: object
+      required:
+        - id
+        - name
+        - roles
+        - created_by
+        - created_at
+      properties:
+        id:
+          type: string
+          example: "3f2a9c0d1b4e5f67"
+        name:
+          type: string
+          example: "ci"
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+        created_by:
+          type: string
+          description: User who created the key, empty when created without authentication
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          description: Never expires when missing
+
+    APIKeyRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+        expires_at:
+          type: string
+          format: date-time
+          description: Must be in the future. Never expires when missing.
+
+    CreateAPIKeyResponse:
+      allOf:
+        - $ref: '#/components/schemas/APIKey'
+        - type: object
+          required:
+            - key
+          properties:
+            key:
+              type: string
+              description: The API key to send as X-Api-Key, only shown once
+              example: "yafe_3f2a9c0d1b4e5f67_..."
 
     ProfileResponse:
       type: object

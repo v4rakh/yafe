@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -37,6 +38,13 @@ type User struct {
 	Name  string
 	Hash  []byte // bcrypt hash of the API key
 	Roles []Role
+
+	ExpiresAt time.Time // zero = never
+}
+
+// Expired reports whether the user's key expired at now.
+func (u *User) Expired(now time.Time) bool {
+	return !u.ExpiresAt.IsZero() && !now.Before(u.ExpiresAt)
 }
 
 // HasRole checks if user has a specific role.

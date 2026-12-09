@@ -87,6 +87,7 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 | `YAFE_AUTH_FILE`                   | Path to auth file                                                                       | -                 |
 | `YAFE_AUTH_SOCKET`                 | Require auth for Unix socket                                                            | `false`           |
 | `YAFE_AUTH_HTTP`                   | Require auth for HTTP. Always on when any credentials are configured                    | `false`           |
+| `YAFE_AUTH_KEYS_FILE`              | File storing the API keys managed at runtime                                            | `/data/keys.json` |
 | `YAFE_AUTH_OIDC_ISSUER_URL`        | OpenID Connect issuer URL, enables single sign-on                                       | -                 |
 | `YAFE_AUTH_OIDC_CLIENT_ID`         | Client ID the web interface signs in with, required with an issuer                      | -                 |
 | `YAFE_AUTH_OIDC_AUDIENCE`          | Value expected in the `aud` claim of access tokens                                      | client ID         |
@@ -207,6 +208,8 @@ yafe may use a half-written file for up to 5 seconds.
 | `flows:write`     | Add (or overwrite) a flow and delete a flow      |
 | `schedules:read`  | List schedules, get a schedule's details         |
 | `schedules:write` | Create, update, delete, enable/disable schedules |
+| `keys:read`       | List API keys managed at runtime                 |
+| `keys:write`      | Create, update and revoke API keys               |
 
 **Starting the daemon with authentication:**
 
@@ -254,6 +257,13 @@ Set up the identity provider like this:
 
 With `YAFE_SH_CSP_ENABLED` and no `YAFE_SH_CSP_VALUE`, the default policy allows the issuer, which the web interface
 fetches its configuration and tokens from.
+
+**API keys managed at runtime:**
+
+Once any credentials are configured, users with `keys:write` can create, change and revoke API keys in the web
+interface or with `/api/v1/keys`, for integrations. A key can only get roles its creator has. The key is shown once,
+looks like `yafe_<id>_<secret>` and is used like any other API key. Changes apply immediately. Keys are stored with
+bcrypt hashes in `YAFE_AUTH_KEYS_FILE`; the auth file and `YAFE_AUTH_USER` keep working as before.
 
 **Without authentication:**
 
