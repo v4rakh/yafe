@@ -318,7 +318,7 @@ func TestFileAuthenticator_Reload(t *testing.T) {
 	fileAuth, err := NewFileAuthenticator(authFile)
 	require.NoError(t, err)
 
-	handler := Middleware(fileAuth, true, LoginLimits{})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	handler := Middleware(fileAuth, nil, true, LoginLimits{})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	status := func(key string) int {
 		r := httptest.NewRequest(http.MethodGet, "/api/v1/jobs", nil)
 		r.Header.Set(HeaderAPIKey, key)

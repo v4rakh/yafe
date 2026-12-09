@@ -59,7 +59,8 @@ type Config struct {
 	// Auth configuration
 	SocketAuth bool               // Require auth for Unix socket
 	HTTPAuth   bool               // Require auth for HTTP (always required when Auth is set)
-	Auth       auth.Authenticator // nil = no auth available
+	Auth       auth.Authenticator // nil = no API keys
+	OIDC       *auth.OIDCVerifier // nil = no single sign-on
 
 	// LoginLimits for failed logins, zero values use the defaults
 	LoginLimits auth.LoginLimits
@@ -87,11 +88,21 @@ func New(q queue.Queue, reg registry.FlowRegistry, sched scheduler.Service, conf
 		frontendFS: frontendFS,
 	}
 
+	// A nil pointer in the interface would count as configured
+	var tokens auth.TokenVerifier
+	if config.OIDC != nil {
+		tokens = config.OIDC
+		if s.config.SecurityHeaders.CspValue == "" {
+			s.config.SecurityHeaders.CspValue = cspWithIssuer(config.OIDC.Config().IssuerURL)
+		}
+	}
+	credentials := config.Auth != nil || tokens != nil
+
 	// Build handlers with role requirements
-	s.socketHandler = s.buildHandler(config.Auth, config.SocketAuth)
+	s.socketHandler = s.buildHandler(config.Auth, tokens, config.SocketAuth)
 	// Configured credentials always protect HTTP, otherwise omitting the key would bypass them
-	s.httpHandler = s.buildHandler(config.Auth, config.HTTPAuth || config.Auth != nil)
-	if config.Auth == nil {
+	s.httpHandler = s.buildHandler(config.Auth, tokens, config.HTTPAuth || credentials)
+	if !credentials {
 		s.httpHandler = s.browserProtection(s.httpHandler)
 	}
 
@@ -99,7 +110,7 @@ func New(q queue.Queue, reg registry.FlowRegistry, sched scheduler.Service, conf
 }
 
 // buildHandler creates the HTTP handler with appropriate auth middleware.
-func (s *Server) buildHandler(authenticator auth.Authenticator, required bool) http.Handler {
+func (s *Server) buildHandler(authenticator auth.Authenticator, tokens auth.TokenVerifier, required bool) http.Handler {
 	// API mux with auth
 	apiMux := http.NewServeMux()
 
@@ -149,13 +160,15 @@ func (s *Server) buildHandler(authenticator auth.Authenticator, required bool) h
 	// Apply auth middleware and access logging to API routes
 	var apiHandler http.Handler = apiMux
 	apiHandler = auth.LogAccess(apiHandler)
-	apiHandler = auth.Middleware(authenticator, required, s.config.LoginLimits)(apiHandler)
+	apiHandler = auth.Middleware(authenticator, tokens, required, s.config.LoginLimits)(apiHandler)
 
 	apiHandler = http.MaxBytesHandler(apiHandler, cmp.Or(s.config.MaxBodySize, DefaultMaxBodySize))
 
 	// Root mux combines API (with auth) and static files (no auth)
 	rootMux := http.NewServeMux()
 	rootMux.Handle("/api/", apiHandler)
+	// Needed before signing in
+	rootMux.HandleFunc("GET /api/v1/auth/config", s.handleAuthConfig)
 
 	// Serve embedded frontend if available
 	if s.frontendFS != nil {

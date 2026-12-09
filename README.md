@@ -86,7 +86,14 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 | `YAFE_AUTH_ROLE`                   | Single user roles (comma-separated)                                                     | -                 |
 | `YAFE_AUTH_FILE`                   | Path to auth file                                                                       | -                 |
 | `YAFE_AUTH_SOCKET`                 | Require auth for Unix socket                                                            | `false`           |
-| `YAFE_AUTH_HTTP`                   | Require auth for HTTP. Always on when `YAFE_AUTH_USER` or `YAFE_AUTH_FILE` is set       | `false`           |
+| `YAFE_AUTH_HTTP`                   | Require auth for HTTP. Always on when any credentials are configured                    | `false`           |
+| `YAFE_AUTH_OIDC_ISSUER_URL`        | OpenID Connect issuer URL, enables single sign-on                                       | -                 |
+| `YAFE_AUTH_OIDC_CLIENT_ID`         | Client ID the web interface signs in with, required with an issuer                      | -                 |
+| `YAFE_AUTH_OIDC_AUDIENCE`          | Value expected in the `aud` claim of access tokens                                      | client ID         |
+| `YAFE_AUTH_OIDC_SCOPES`            | Scopes the web interface requests                                                       | `openid profile email` |
+| `YAFE_AUTH_OIDC_USERNAME_CLAIM`    | Claim shown as user name, falls back to `sub`                                           | `preferred_username` |
+| `YAFE_AUTH_OIDC_ROLES_CLAIM`       | Claim holding the roles, a dotted path reaches nested claims                            | `groups`          |
+| `YAFE_AUTH_OIDC_ROLE_PREFIX`       | Prefix of role names in the roles claim                                                 | `yafe:`           |
 | `YAFE_AUTH_TRUSTED_PROXIES`        | Reverse proxy IPs or CIDR ranges (comma-separated), needed to limit logins per client   | -                 |
 | `YAFE_AUTH_LIMIT_MAX_FAILURES`     | Failed logins per client IP before it gets `429`                                        | `5`               |
 | `YAFE_AUTH_LIMIT_WINDOW`           | Time after which failed logins are forgotten                                            | `1m`              |
@@ -213,6 +220,40 @@ yafe serve --auth-user admin --auth-key '$2a$10$...' --auth-role 'jobs:read,jobs
 # Require auth for both HTTP and Unix socket
 yafe serve --auth-file /etc/yafe/auth --auth-socket
 ```
+
+**Single sign-on (OpenID Connect):**
+
+With `YAFE_AUTH_OIDC_ISSUER_URL`, the web interface signs in at an identity provider itself (authorization code flow
+with PKCE) and sends the access token as `Authorization: Bearer`. yafe keeps no login state and only verifies the
+token's signature, issuer, audience and expiry. The web interface then only offers single sign-on and goes to the
+identity provider right away, while API keys keep working for integrations and the CLI.
+
+```shell
+yafe serve --auth-oidc-issuer-url https://id.example.com/realms/main --auth-oidc-client-id yafe
+```
+
+Roles come from the roles claim: each value is the prefix followed by a role name, e.g. `yafe:jobs:read`. Other values
+are ignored, and a user without any of them can sign in but reaches nothing. Roles are read from every access token,
+so the token lifetime bounds how long a removed role keeps working.
+
+yafe doesn't start when it can't reach the identity provider within 10 seconds, since nobody could sign in. With
+Docker Compose, let it restart (`restart: unless-stopped`) while the identity provider is still starting.
+
+Set up the identity provider like this:
+
+- Create a public client with the authorization code flow and PKCE, add yafe's address as redirect URI, post logout
+  redirect URI and web origin (CORS). The web interface renews tokens with refresh tokens.
+- Access tokens have to be JWTs, contain the client ID (or `YAFE_AUTH_OIDC_AUDIENCE`) in their audience and carry the
+  roles claim.
+- **Keycloak**: create the client roles `jobs:read`, `jobs:write`, … and add an _Audience_ mapper for the client ID,
+  since the audience is `account` otherwise. Set `YAFE_AUTH_OIDC_ROLES_CLAIM=resource_access.<client id>.roles` and
+  `YAFE_AUTH_OIDC_ROLE_PREFIX=` (empty).
+- **Zitadel**: create a _User Agent_ application with PKCE and the _Refresh Token_ grant, and set its token type to
+  _JWT_. Set `YAFE_AUTH_OIDC_ROLES_CLAIM=urn:zitadel:iam:org:project:roles`, `YAFE_AUTH_OIDC_ROLE_PREFIX=` and
+  `YAFE_AUTH_OIDC_SCOPES=openid profile offline_access urn:zitadel:iam:org:projects:roles`.
+
+With `YAFE_SH_CSP_ENABLED` and no `YAFE_SH_CSP_VALUE`, the default policy allows the issuer, which the web interface
+fetches its configuration and tokens from.
 
 **Without authentication:**
 

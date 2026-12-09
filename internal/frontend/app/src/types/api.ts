@@ -26,6 +26,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/auth/config': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Get how to sign in
+		 * @description Tells the web interface how to sign in. Never requires authentication.
+		 */
+		get: operations['getAuthConfig'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/jobs': {
 		parameters: {
 			query?: never;
@@ -258,6 +278,20 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
 	schemas: {
+		/** @enum {string} */
+		Role: 'jobs:read' | 'jobs:write' | 'flows:read' | 'flows:write' | 'schedules:read' | 'schedules:write';
+		AuthConfigResponse: {
+			oidc?: components['schemas']['OIDCConfig'];
+		};
+		/** @description Present when signing in at an identity provider is enabled */
+		OIDCConfig: {
+			/** @example https://id.example.com/realms/main */
+			issuer_url: string;
+			/** @example yafe */
+			client_id: string;
+			/** @example openid profile email */
+			scopes: string;
+		};
 		/** @description Current user's profile. Empty username indicates no authentication required. */
 		ProfileResponse: {
 			/**
@@ -273,7 +307,7 @@ export interface components {
 			 *       "flows:read"
 			 *     ]
 			 */
-			roles: ('jobs:read' | 'jobs:write' | 'flows:read' | 'flows:write' | 'schedules:read' | 'schedules:write')[];
+			roles: components['schemas']['Role'][];
 		};
 		/**
 		 * @description The current status of a job
@@ -570,6 +604,26 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+		};
+	};
+	getAuthConfig: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Sign-in configuration */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['AuthConfigResponse'];
 				};
 			};
 		};

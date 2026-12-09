@@ -10,6 +10,7 @@ servers:
 
 security:
   - ApiKeyAuth: []
+  - BearerAuth: []
   - {}
 
 paths:
@@ -42,6 +43,22 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/auth/config:
+    get:
+      summary: Get how to sign in
+      description: Tells the web interface how to sign in. Never requires authentication.
+      operationId: getAuthConfig
+      tags:
+        - Auth
+      security: []
+      responses:
+        '200':
+          description: Sign-in configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthConfigResponse'
 
   /api/v1/jobs:
     post:
@@ -752,9 +769,48 @@ components:
       type: apiKey
       in: header
       name: X-Api-Key
-      description: API key for authentication. Required when the server is started with --auth-file or --auth-user.
+      description: API key for authentication. Required when the server is started with credentials.
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token of the identity provider, when the server is started with --auth-oidc-issuer-url.
 
   schemas:
+    Role:
+      type: string
+      enum:
+        - "jobs:read"
+        - "jobs:write"
+        - "flows:read"
+        - "flows:write"
+        - "schedules:read"
+        - "schedules:write"
+
+    AuthConfigResponse:
+      type: object
+      properties:
+        oidc:
+          $ref: '#/components/schemas/OIDCConfig'
+
+    OIDCConfig:
+      type: object
+      description: Present when signing in at an identity provider is enabled
+      required:
+        - issuer_url
+        - client_id
+        - scopes
+      properties:
+        issuer_url:
+          type: string
+          example: "https://id.example.com/realms/main"
+        client_id:
+          type: string
+          example: "yafe"
+        scopes:
+          type: string
+          example: "openid profile email"
+
     ProfileResponse:
       type: object
       description: Current user's profile. Empty username indicates no authentication required.
@@ -770,14 +826,7 @@ components:
           type: array
           description: List of roles assigned to the user
           items:
-            type: string
-            enum:
-              - "jobs:read"
-              - "jobs:write"
-              - "flows:read"
-              - "flows:write"
-              - "schedules:read"
-              - "schedules:write"
+            $ref: '#/components/schemas/Role'
           example: ["jobs:read", "jobs:write", "flows:read"]
 
     JobStatus:

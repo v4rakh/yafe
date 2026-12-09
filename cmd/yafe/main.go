@@ -33,6 +33,9 @@ const (
 	Name    = "YaFE"
 	Version = "0.1.2"
 
+	// an identity provider which takes longer is treated as unreachable
+	oidcDiscoveryTimeout = 10 * time.Second
+
 	// Serve command flags
 	flagQueueDir         = "queue-dir"
 	flagFlowsDir         = "flows-dir"
@@ -69,6 +72,13 @@ const (
 	flagAuthLimitMaxClients  = "auth-limit-max-clients"
 	flagAuthLimitMaxChecks   = "auth-limit-max-checks"
 	flagAuthLimitCheckWait   = "auth-limit-check-wait"
+	flagAuthOIDCIssuerURL    = "auth-oidc-issuer-url"
+	flagAuthOIDCClientID     = "auth-oidc-client-id"
+	flagAuthOIDCAudience     = "auth-oidc-audience"
+	flagAuthOIDCScopes       = "auth-oidc-scopes"
+	flagAuthOIDCUserClaim    = "auth-oidc-username-claim"
+	flagAuthOIDCRolesClaim   = "auth-oidc-roles-claim"
+	flagAuthOIDCRolePrefix   = "auth-oidc-role-prefix"
 
 	// Security header flags (serve command)
 	flagShCspEnabled           = "sh-csp-enabled"
@@ -117,6 +127,13 @@ const (
 	envAuthLimitMaxClients  = "YAFE_AUTH_LIMIT_MAX_CLIENTS"
 	envAuthLimitMaxChecks   = "YAFE_AUTH_LIMIT_MAX_CHECKS"
 	envAuthLimitCheckWait   = "YAFE_AUTH_LIMIT_CHECK_WAIT"
+	envAuthOIDCIssuerURL    = "YAFE_AUTH_OIDC_ISSUER_URL"
+	envAuthOIDCClientID     = "YAFE_AUTH_OIDC_CLIENT_ID"
+	envAuthOIDCAudience     = "YAFE_AUTH_OIDC_AUDIENCE"
+	envAuthOIDCScopes       = "YAFE_AUTH_OIDC_SCOPES"
+	envAuthOIDCUserClaim    = "YAFE_AUTH_OIDC_USERNAME_CLAIM"
+	envAuthOIDCRolesClaim   = "YAFE_AUTH_OIDC_ROLES_CLAIM"
+	envAuthOIDCRolePrefix   = "YAFE_AUTH_OIDC_ROLE_PREFIX"
 
 	// Environment variables (security headers)
 	envShCspEnabled           = "YAFE_SH_CSP_ENABLED"
@@ -344,7 +361,7 @@ var serveCmd = &cli.Command{
 		},
 		&cli.BoolFlag{
 			Name:    flagHTTPAuth,
-			Usage:   "require authentication for HTTP (always required when --auth-file or --auth-user is set)",
+			Usage:   "require authentication for HTTP (always required when --auth-file, --auth-user or --auth-oidc-issuer-url is set)",
 			Sources: cli.EnvVars(envHTTPAuth),
 		},
 		&cli.StringSliceFlag{
@@ -381,6 +398,45 @@ var serveCmd = &cli.Command{
 			Usage:   "time a request waits for its API key to be checked",
 			Value:   auth.DefaultCheckWait,
 			Sources: cli.EnvVars(envAuthLimitCheckWait),
+		},
+		&cli.StringFlag{
+			Name:    flagAuthOIDCIssuerURL,
+			Usage:   "OpenID Connect issuer URL, enables signing in at an identity provider",
+			Sources: cli.EnvVars(envAuthOIDCIssuerURL),
+		},
+		&cli.StringFlag{
+			Name:    flagAuthOIDCClientID,
+			Usage:   "client ID the web interface signs in with",
+			Sources: cli.EnvVars(envAuthOIDCClientID),
+		},
+		&cli.StringFlag{
+			Name:    flagAuthOIDCAudience,
+			Usage:   "value expected in the aud claim of access tokens (default: client ID)",
+			Sources: cli.EnvVars(envAuthOIDCAudience),
+		},
+		&cli.StringFlag{
+			Name:    flagAuthOIDCScopes,
+			Value:   "openid profile email",
+			Usage:   "scopes the web interface requests",
+			Sources: cli.EnvVars(envAuthOIDCScopes),
+		},
+		&cli.StringFlag{
+			Name:    flagAuthOIDCUserClaim,
+			Value:   "preferred_username",
+			Usage:   "claim shown as user name, falls back to sub",
+			Sources: cli.EnvVars(envAuthOIDCUserClaim),
+		},
+		&cli.StringFlag{
+			Name:    flagAuthOIDCRolesClaim,
+			Value:   "groups",
+			Usage:   "claim holding the roles, a dotted path reaches nested claims",
+			Sources: cli.EnvVars(envAuthOIDCRolesClaim),
+		},
+		&cli.StringFlag{
+			Name:    flagAuthOIDCRolePrefix,
+			Value:   "yafe:",
+			Usage:   "prefix of role names in the roles claim, e.g. yafe:jobs:read",
+			Sources: cli.EnvVars(envAuthOIDCRolePrefix),
 		},
 		// Security header flags
 		&cli.BoolFlag{
@@ -490,9 +546,31 @@ var serveCmd = &cli.Command{
 			authenticator = inlineAuth
 		}
 
+		var oidcVerifier *auth.OIDCVerifier
+		if issuerURL := cmd.String(flagAuthOIDCIssuerURL); issuerURL != "" {
+			if cmd.String(flagAuthOIDCClientID) == "" {
+				return cli.Exit(fmt.Errorf("--%s required with --%s", flagAuthOIDCClientID, flagAuthOIDCIssuerURL), 1)
+			}
+			// nobody could sign in to the web interface without it, so yafe doesn't start
+			discoverCtx, cancelDiscover := context.WithTimeout(ctx, oidcDiscoveryTimeout)
+			oidcVerifier, err = auth.NewOIDCVerifier(discoverCtx, auth.OIDCConfig{
+				IssuerURL:     issuerURL,
+				ClientID:      cmd.String(flagAuthOIDCClientID),
+				Audience:      cmd.String(flagAuthOIDCAudience),
+				Scopes:        cmd.String(flagAuthOIDCScopes),
+				UsernameClaim: cmd.String(flagAuthOIDCUserClaim),
+				RolesClaim:    cmd.String(flagAuthOIDCRolesClaim),
+				RolePrefix:    cmd.String(flagAuthOIDCRolePrefix),
+			})
+			cancelDiscover()
+			if err != nil {
+				return cli.Exit(err, 1)
+			}
+		}
+
 		// Warn if auth required but no authenticator configured
 		if (socketAuth || httpAuth) && authenticator == nil {
-			return cli.Exit(errors.New("auth required but no authenticator configured (use --auth-file or --auth-user)"), 1)
+			return cli.Exit(errors.New("auth required but no authenticator configured (use --auth-file, --auth-user or --auth-oidc-issuer-url)"), 1)
 		}
 
 		maxBodySize := cmd.Int64(flagHTTPMaxBodySize)
@@ -557,6 +635,7 @@ var serveCmd = &cli.Command{
 			SocketAuth:   socketAuth,
 			HTTPAuth:     httpAuth,
 			Auth:         authenticator,
+			OIDC:         oidcVerifier,
 			LoginLimits:  loginLimits,
 			SecurityHeaders: server.SecurityHeadersConfig{
 				CspEnabled:            cmd.Bool(flagShCspEnabled),

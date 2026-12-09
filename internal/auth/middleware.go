@@ -3,6 +3,7 @@ package auth
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/rs/zerolog/log"
 )
@@ -10,6 +11,8 @@ import (
 const (
 	// HeaderAPIKey is the header used for API key authentication.
 	HeaderAPIKey = "X-Api-Key" //nolint:gosec
+
+	headerAuthorization = "Authorization"
 )
 
 type errorResponse struct {
@@ -25,11 +28,12 @@ func writeError(w http.ResponseWriter, code int, message string) {
 }
 
 // Middleware returns HTTP middleware for authentication.
-// If auth is nil and required is false, all requests pass through.
-// If auth is nil and required is true, all requests are rejected.
-// If auth is not nil, requests with valid API key get user in context.
-// Clients with too many failed logins are rejected according to limits.
-func Middleware(auth Authenticator, required bool, limits LoginLimits) func(http.Handler) http.Handler {
+// A bearer token is checked by tokens, an API key by auth, and either of them may be nil.
+// If both are nil and required is false, all requests pass through.
+// If both are nil and required is true, all requests are rejected.
+// Otherwise, requests with valid credentials get user in context.
+// Clients with too many failed API key logins are rejected according to limits.
+func Middleware(auth Authenticator, tokens TokenVerifier, required bool, limits LoginLimits) func(http.Handler) http.Handler {
 	limiter := newLoginLimiter(auth, limits)
 
 	return func(next http.Handler) http.Handler {
@@ -37,7 +41,7 @@ func Middleware(auth Authenticator, required bool, limits LoginLimits) func(http
 			key := r.Header.Get(HeaderAPIKey)
 
 			// No auth configured
-			if auth == nil {
+			if auth == nil && tokens == nil {
 				if required {
 					log.Warn().
 						Str("method", r.Method).
@@ -49,6 +53,22 @@ func Middleware(auth Authenticator, required bool, limits LoginLimits) func(http
 				}
 				// No auth required, pass through
 				next.ServeHTTP(w, r)
+				return
+			}
+
+			if token, ok := bearerToken(r); ok && tokens != nil {
+				user, err := tokens.Verify(r.Context(), token)
+				if err != nil {
+					log.Warn().
+						Err(err).
+						Str("method", r.Method).
+						Str("path", r.URL.Path).
+						Str("remote", r.RemoteAddr).
+						Msg("Invalid access token")
+					writeError(w, http.StatusUnauthorized, "invalid access token")
+					return
+				}
+				next.ServeHTTP(w, r.WithContext(WithUser(r.Context(), user)))
 				return
 			}
 
@@ -65,6 +85,12 @@ func Middleware(auth Authenticator, required bool, limits LoginLimits) func(http
 				}
 				// Auth available but not required, pass through
 				next.ServeHTTP(w, r)
+				return
+			}
+
+			// Only tokens configured
+			if auth == nil {
+				writeError(w, http.StatusUnauthorized, "invalid API key")
 				return
 			}
 
@@ -94,6 +120,15 @@ func Middleware(auth Authenticator, required bool, limits LoginLimits) func(http
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
+}
+
+// bearerToken returns the token of an Authorization header with the Bearer scheme.
+func bearerToken(r *http.Request) (string, bool) {
+	scheme, token, ok := strings.Cut(r.Header.Get(headerAuthorization), " ")
+	if !ok || !strings.EqualFold(scheme, "bearer") || token == "" {
+		return "", false
+	}
+	return token, true
 }
 
 // RequireRole returns middleware that checks for a specific role.

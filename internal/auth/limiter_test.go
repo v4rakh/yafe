@@ -50,7 +50,7 @@ func TestMiddleware_LimitsFailedLogins(t *testing.T) {
 
 	t.Run("blocks only the failing client without checking its key", func(t *testing.T) {
 		authenticator := &countingAuthenticator{}
-		handler := Middleware(authenticator, true, LoginLimits{})(okHandler)
+		handler := Middleware(authenticator, nil, true, LoginLimits{})(okHandler)
 
 		for range DefaultMaxFailures {
 			assert.Equal(t, http.StatusUnauthorized, requestStatus(handler, "192.0.2.1:1000", "wrong"))
@@ -66,7 +66,7 @@ func TestMiddleware_LimitsFailedLogins(t *testing.T) {
 	})
 
 	t.Run("does not limit unix socket clients by address", func(t *testing.T) {
-		handler := Middleware(&countingAuthenticator{}, true, LoginLimits{})(okHandler)
+		handler := Middleware(&countingAuthenticator{}, nil, true, LoginLimits{})(okHandler)
 		for range DefaultMaxFailures + 1 {
 			assert.Equal(t, http.StatusUnauthorized, requestStatus(handler, "@", "wrong"))
 		}
@@ -78,7 +78,7 @@ func TestMiddleware_LimitsFailedLogins(t *testing.T) {
 			"valid-key": DefaultMaxChecks,
 		} {
 			authenticator := &countingAuthenticator{delay: 5 * time.Millisecond}
-			handler := Middleware(authenticator, true, LoginLimits{})(okHandler)
+			handler := Middleware(authenticator, nil, true, LoginLimits{})(okHandler)
 
 			var wg sync.WaitGroup
 			for range 50 {
@@ -153,7 +153,7 @@ func TestLoginLimits(t *testing.T) {
 	require.Error(t, limits.Validate())
 	require.NoError(t, limits.withDefaults().Validate())
 
-	handler := Middleware(&countingAuthenticator{}, true, limits)(http.NotFoundHandler())
+	handler := Middleware(&countingAuthenticator{}, nil, true, limits)(http.NotFoundHandler())
 	assert.Equal(t, http.StatusUnauthorized, requestStatus(handler, "192.0.2.1:1000", "wrong"))
 	assert.Equal(t, http.StatusTooManyRequests, requestStatus(handler, "192.0.2.1:1000", "wrong"))
 }

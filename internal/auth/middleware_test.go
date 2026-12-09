@@ -34,7 +34,7 @@ func TestMiddleware(t *testing.T) {
 	})
 
 	t.Run("passes through when auth not required and no authenticator", func(t *testing.T) {
-		handler := Middleware(nil, false, LoginLimits{})(testHandler)
+		handler := Middleware(nil, nil, false, LoginLimits{})(testHandler)
 
 		req := httptest.NewRequest(http.MethodGet, "/test", nil)
 		rec := httptest.NewRecorder()
@@ -45,7 +45,7 @@ func TestMiddleware(t *testing.T) {
 	})
 
 	t.Run("rejects when auth required but no authenticator", func(t *testing.T) {
-		handler := Middleware(nil, true, LoginLimits{})(testHandler)
+		handler := Middleware(nil, nil, true, LoginLimits{})(testHandler)
 
 		req := httptest.NewRequest(http.MethodGet, "/test", nil)
 		rec := httptest.NewRecorder()
@@ -59,7 +59,7 @@ func TestMiddleware(t *testing.T) {
 		auth := newMockAuthenticator(map[string]*User{
 			"valid-key": {Name: "testuser"},
 		})
-		handler := Middleware(auth, false, LoginLimits{})(testHandler)
+		handler := Middleware(auth, nil, false, LoginLimits{})(testHandler)
 
 		req := httptest.NewRequest(http.MethodGet, "/test", nil)
 		rec := httptest.NewRecorder()
@@ -73,7 +73,7 @@ func TestMiddleware(t *testing.T) {
 		auth := newMockAuthenticator(map[string]*User{
 			"valid-key": {Name: "testuser"},
 		})
-		handler := Middleware(auth, true, LoginLimits{})(testHandler)
+		handler := Middleware(auth, nil, true, LoginLimits{})(testHandler)
 
 		req := httptest.NewRequest(http.MethodGet, "/test", nil)
 		rec := httptest.NewRecorder()
@@ -87,7 +87,7 @@ func TestMiddleware(t *testing.T) {
 		auth := newMockAuthenticator(map[string]*User{
 			"valid-key": {Name: "testuser"},
 		})
-		handler := Middleware(auth, true, LoginLimits{})(testHandler)
+		handler := Middleware(auth, nil, true, LoginLimits{})(testHandler)
 
 		req := httptest.NewRequest(http.MethodGet, "/test", nil)
 		req.Header.Set(HeaderAPIKey, "invalid-key")
@@ -102,7 +102,7 @@ func TestMiddleware(t *testing.T) {
 		auth := newMockAuthenticator(map[string]*User{
 			"valid-key": {Name: "testuser", Roles: []Role{RoleJobsread}},
 		})
-		handler := Middleware(auth, true, LoginLimits{})(testHandler)
+		handler := Middleware(auth, nil, true, LoginLimits{})(testHandler)
 
 		req := httptest.NewRequest(http.MethodGet, "/test", nil)
 		req.Header.Set(HeaderAPIKey, "valid-key")
@@ -117,7 +117,7 @@ func TestMiddleware(t *testing.T) {
 		auth := newMockAuthenticator(map[string]*User{
 			"valid-key": {Name: "testuser"},
 		})
-		handler := Middleware(auth, false, LoginLimits{})(testHandler)
+		handler := Middleware(auth, nil, false, LoginLimits{})(testHandler)
 
 		req := httptest.NewRequest(http.MethodGet, "/test", nil)
 		req.Header.Set(HeaderAPIKey, "valid-key")
@@ -227,7 +227,7 @@ func TestMiddlewareChain(t *testing.T) {
 		})
 
 		handler := LogAccess(
-			Middleware(auth, true, LoginLimits{})(
+			Middleware(auth, nil, true, LoginLimits{})(
 				RequireRole(RoleJobswrite)(testHandler),
 			),
 		)
@@ -247,7 +247,7 @@ func TestMiddlewareChain(t *testing.T) {
 		})
 
 		handler := LogAccess(
-			Middleware(auth, true, LoginLimits{})(
+			Middleware(auth, nil, true, LoginLimits{})(
 				RequireRole(RoleJobsread)(testHandler),
 			),
 		)
@@ -265,7 +265,7 @@ func TestMiddlewareChain(t *testing.T) {
 		})
 
 		handler := LogAccess(
-			Middleware(auth, true, LoginLimits{})(
+			Middleware(auth, nil, true, LoginLimits{})(
 				RequireRole(RoleJobswrite)(testHandler),
 			),
 		)
