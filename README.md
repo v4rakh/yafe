@@ -255,6 +255,8 @@ Set up the identity provider like this:
   _JWT_. Set `YAFE_AUTH_OIDC_ROLES_CLAIM=urn:zitadel:iam:org:project:roles`, `YAFE_AUTH_OIDC_ROLE_PREFIX=` and
   `YAFE_AUTH_OIDC_SCOPES=openid profile offline_access urn:zitadel:iam:org:projects:roles`.
 
+A ready-made Keycloak for trying this locally is in `_doc/contrib/keycloak`.
+
 With `YAFE_SH_CSP_ENABLED` and no `YAFE_SH_CSP_VALUE`, the default policy allows the issuer, which the web interface
 fetches its configuration and tokens from.
 

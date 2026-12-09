@@ -1,0 +1,77 @@
+{
+  "realm": "yafe",
+  "enabled": true,
+  "clients": [
+    {
+      "clientId": "yafe",
+      "name": "yafe",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "redirectUris": ["http://localhost:8080/*", "http://localhost:5173/*"],
+      "webOrigins": ["http://localhost:8080", "http://localhost:5173"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:8080/*##http://localhost:5173/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "yafe audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "yafe",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "roles": {
+    "client": {
+      "yafe": [
+        { "name": "jobs:read" },
+        { "name": "jobs:write" },
+        { "name": "flows:read" },
+        { "name": "flows:write" },
+        { "name": "schedules:read" },
+        { "name": "schedules:write" },
+        { "name": "keys:read" },
+        { "name": "keys:write" }
+      ]
+    }
+  },
+  "users": [
+    {
+      "username": "alice",
+      "enabled": true,
+      "email": "alice@example.com",
+      "emailVerified": true,
+      "firstName": "Alice",
+      "lastName": "Admin",
+      "credentials": [{ "type": "password", "value": "alice", "temporary": false }],
+      "clientRoles": { "yafe": ["jobs:read", "jobs:write", "flows:read", "flows:write", "schedules:read", "schedules:write", "keys:read", "keys:write"] }
+    },
+    {
+      "username": "bob",
+      "enabled": true,
+      "email": "bob@example.com",
+      "emailVerified": true,
+      "firstName": "Bob",
+      "lastName": "Reader",
+      "credentials": [{ "type": "password", "value": "bob", "temporary": false }],
+      "clientRoles": { "yafe": ["jobs:read", "flows:read", "schedules:read"] }
+    },
+    {
+      "username": "carol",
+      "enabled": true,
+      "email": "carol@example.com",
+      "emailVerified": true,
+      "firstName": "Carol",
+      "lastName": "Nobody",
+      "credentials": [{ "type": "password", "value": "carol", "temporary": false }]
+    }
+  ]
+}
