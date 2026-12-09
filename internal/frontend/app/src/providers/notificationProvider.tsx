@@ -1,3 +1,4 @@
+import { isUnauthorized } from './authProvider';
 import type { NotificationProvider } from '@refinedev/core';
 import { App } from 'antd';
 
@@ -12,6 +13,9 @@ export function useAppNotificationProvider(): NotificationProvider {
 
 			// Don't show empty messages
 			if (!content) return;
+
+			// The session expired page explains failed requests of an ended session
+			if (type === 'error' && isUnauthorized()) return;
 
 			// Show message with appropriate type (3 seconds for success/info, 4 for errors)
 			const messageType: string = type || 'info';

@@ -14,10 +14,18 @@
     "apiKeyPlaceholder": "Enter your API key",
     "apiKeyRequired": "Please enter your API key",
     "goHome": "Go Home",
+    "identityProviderUnreachable": "Cannot reach the identity provider. Please make sure your device has a network connection.",
     "invalidApiKey": "Invalid API key",
     "login": "Login",
     "logout": "Logout",
     "missingPermission": "Missing permission: {{permission}}",
+    "noRolesMessage": "Your account has no role which allows to see any page. Please contact your administrator.",
+    "sessionExpired": "Session ended",
+    "sessionExpiredMessage": "You were signed out because your session ended. Sign in again to continue where you left off.",
+    "signInAgain": "Sign in again",
+    "signInRejected": "You are signed in at the identity provider, but yafe rejected the sign-in. Please contact your administrator.",
+    "singleSignOn": "Sign in with single sign-on",
+    "singleSignOnDisabled": "Single sign-on is not configured.",
     "tooManyLogins": "Too many failed logins, try again in a minute"
   },
   "buttons": {
@@ -98,6 +106,46 @@
       "failed": "Failed",
       "pending": "Pending",
       "running": "Running"
+    }
+  },
+  "keys": {
+    "created": "API key created",
+    "createdBy": "Created by",
+    "done": "Done",
+    "expired": "Expired",
+    "expiresAt": "Expires",
+    "expiresAtHint": "Leave empty for a key which never expires.",
+    "keys": "API Keys",
+    "never": "Never",
+    "roleDescriptions": {
+      "flows": {
+        "read": "See flows and their content",
+        "write": "Add, change, rename and delete flows"
+      },
+      "jobs": {
+        "read": "See jobs, their status and logs",
+        "write": "Run flows as jobs and remove queued jobs"
+      },
+      "keys": {
+        "read": "See API keys",
+        "write": "Create, change and revoke API keys"
+      },
+      "schedules": {
+        "read": "See schedules",
+        "write": "Create, change, delete, enable and disable schedules"
+      }
+    },
+    "roles": "Roles",
+    "rolesHint": "A key can only get roles you have yourself.",
+    "shownOnce": "Copy the key now. It is not shown again.",
+    "titles": {
+      "create": "Create API Key",
+      "edit": "Edit API Key",
+      "list": "API Keys"
+    },
+    "validation": {
+      "nameRequired": "Please enter a name",
+      "nameTooLong": "The name can have at most 100 characters"
     }
   },
   "notifications": {

@@ -2,7 +2,8 @@ import { useGo } from '@refinedev/core';
 import { Button, Result } from 'antd';
 import { useTranslation } from 'react-i18next';
 
-export function AccessDeniedPage() {
+// noRoles: the user can't see any page, so there is no home to go to
+export function AccessDeniedPage({ noRoles = false }: { noRoles?: boolean }) {
 	const { t } = useTranslation();
 	const go = useGo();
 
@@ -10,11 +11,13 @@ export function AccessDeniedPage() {
 		<Result
 			status="403"
 			title={t('auth.accessDenied')}
-			subTitle={t('auth.accessDeniedMessage')}
+			subTitle={t(noRoles ? 'auth.noRolesMessage' : 'auth.accessDeniedMessage')}
 			extra={
-				<Button type="primary" onClick={() => go({ to: '/' })}>
-					{t('auth.goHome')}
-				</Button>
+				!noRoles && (
+					<Button type="primary" onClick={() => go({ to: '/' })}>
+						{t('auth.goHome')}
+					</Button>
+				)
 			}
 		/>
 	);

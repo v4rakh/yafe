@@ -1,35 +1,41 @@
 import type { AccessControlProvider } from '@refinedev/core';
-import { getApiKey, fetchProfile } from './authProvider';
+import { credentialKey, endSession, fetchProfile } from './authProvider';
 
+// Role needed to read a resource, writing needs the :write role
 const resourceRoleMap: Record<string, string> = {
 	jobs: 'jobs:read',
 	flows: 'flows:read',
-	schedules: 'schedules:read'
+	schedules: 'schedules:read',
+	keys: 'keys:read'
 };
 
+const writeActions = new Set(['create', 'edit', 'delete']);
+
 // Cache for permissions to avoid fetching on every check
-let cachedPermissions: string[] | null = null;
+let cachedPermissions: { roles: string[]; authRequired: boolean } | null = null;
 let cacheKey: string | null = null;
 
-async function getPermissions(): Promise<string[]> {
-	const apiKey = getApiKey();
-	const currentCacheKey = apiKey || 'no-key';
+async function getPermissions(): Promise<{ roles: string[]; authRequired: boolean }> {
+	const currentCacheKey = credentialKey();
 
-	// Return cached if same key
+	// Return cached if same credentials
 	if (cacheKey === currentCacheKey && cachedPermissions !== null) {
 		return cachedPermissions;
 	}
 
 	try {
-		const profile = await fetchProfile(apiKey || undefined);
-		cachedPermissions = profile?.roles || [];
-		cacheKey = currentCacheKey;
-		return cachedPermissions;
+		const profile = await fetchProfile();
+		if (!profile) {
+			// a 401 here would render access denied over the page and drop the page's own 401 handling, see onError
+			await endSession();
+		}
+		// Empty username means no auth required
+		cachedPermissions = { roles: profile?.roles ?? [], authRequired: !profile || profile.username !== '' };
 	} catch {
-		cachedPermissions = [];
-		cacheKey = currentCacheKey;
-		return [];
+		cachedPermissions = { roles: [], authRequired: true };
 	}
+	cacheKey = currentCacheKey;
+	return cachedPermissions;
 }
 
 // Clear cache when user logs in/out
@@ -40,55 +46,18 @@ export function clearPermissionsCache() {
 
 export const accessControlProvider: AccessControlProvider = {
 	can: async ({ resource, action }) => {
-		const permissions = await getPermissions();
-
-		// If no permissions (empty array), check if auth is required
-		if (permissions.length === 0) {
-			const apiKey = getApiKey();
-			if (!apiKey) {
-				// No API key - fetch profile to check if auth is required
-				// Use cached fetchProfile instead of direct fetch
-				try {
-					const profile = await fetchProfile();
-					// Empty username means no auth required
-					if (profile && !profile.username) {
-						return { can: true };
-					}
-				} catch {
-					// If we can't fetch, deny access
-				}
-			}
-			// User has no roles - deny access to protected resources
-			if (resource && resourceRoleMap[resource]) {
-				return {
-					can: false,
-					reason: `Missing permission: ${resourceRoleMap[resource]}`
-				};
-			}
+		const readRole = resource ? resourceRoleMap[resource] : undefined;
+		if (!readRole) {
 			return { can: true };
 		}
 
-		// Check if resource requires a specific role
-		if (resource && resourceRoleMap[resource]) {
-			const requiredRole = resourceRoleMap[resource];
-
-			// For write actions, check write permission
-			let roleToCheck = requiredRole;
-			if (action === 'create' || action === 'edit' || action === 'delete') {
-				roleToCheck = requiredRole.replace(':read', ':write');
-			}
-
-			if (permissions.includes(roleToCheck)) {
-				return { can: true };
-			}
-
-			return {
-				can: false,
-				reason: roleToCheck
-			};
+		const { roles, authRequired } = await getPermissions();
+		if (!authRequired) {
+			return { can: true };
 		}
 
-		return { can: true };
+		const role = writeActions.has(action) ? readRole.replace(':read', ':write') : readRole;
+		return roles.includes(role) ? { can: true } : { can: false, reason: role };
 	},
 
 	options: {

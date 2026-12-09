@@ -1,27 +1,27 @@
+import { AuthFallback, HomeRedirect } from './components/AuthRedirects';
 import { CustomSider } from './components/CustomSider';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { UserHeader } from './components/UserHeader';
-import { FlowList, FlowCreate, FlowEdit, FlowRun } from './pages/flows';
+import { FlowList, FlowCreate, FlowEdit, FlowRun, FlowShow } from './pages/flows';
 import { JobList, JobShow } from './pages/jobs';
+import { KeyList, KeyCreate, KeyEdit } from './pages/keys';
 import { LoginPage } from './pages/login';
+import { LoginCallbackPage } from './pages/loginCallback';
 import { ScheduleList, ScheduleShow, ScheduleCreate, ScheduleEdit } from './pages/schedules';
+import { SessionExpiredPage } from './pages/sessionExpired';
 import { accessControlProvider } from './providers/accessControlProvider';
 import { authProvider } from './providers/authProvider';
 import { dataProvider } from './providers/dataProvider';
 import { useAppNotificationProvider } from './providers/notificationProvider';
-import { CalendarOutlined, ThunderboltOutlined, ApartmentOutlined } from '@ant-design/icons';
+import { getAuthConfig, LOGIN_CALLBACK_PATH, LOGIN_PATH, SESSION_EXPIRED_PATH } from './providers/oidc';
+import { CalendarOutlined, ThunderboltOutlined, ApartmentOutlined, KeyOutlined } from '@ant-design/icons';
 import { ThemedLayout, RefineThemes, ErrorComponent } from '@refinedev/antd';
 import { Refine, Authenticated } from '@refinedev/core';
-import routerProvider, {
-	NavigateToResource,
-	UnsavedChangesNotifier,
-	DocumentTitleHandler,
-	CatchAllNavigate
-} from '@refinedev/react-router';
+import routerProvider, { UnsavedChangesNotifier, DocumentTitleHandler } from '@refinedev/react-router';
 import { App as AntdApp, ConfigProvider } from 'antd';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BrowserRouter, Routes, Route, Outlet } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Outlet, Navigate } from 'react-router-dom';
 import '@refinedev/antd/dist/reset.css';
 import './i18n';
 
@@ -72,6 +72,7 @@ function RefineApp() {
 				{
 					name: 'flows',
 					list: '/flows',
+					show: '/flows/show/:id',
 					create: '/flows/create',
 					edit: '/flows/edit/:id',
 					meta: {
@@ -98,23 +99,45 @@ function RefineApp() {
 						icon: <CalendarOutlined />,
 						label: t('schedules.schedules')
 					}
+				},
+				{
+					name: 'keys',
+					list: '/keys',
+					create: '/keys/create',
+					edit: '/keys/edit/:id',
+					meta: {
+						icon: <KeyOutlined />,
+						label: t('keys.keys'),
+						hide: !getAuthConfig().api_keys
+					}
 				}
 			]}
 			options={{
 				syncWithLocation: true,
 				warnWhenUnsavedChanges: true,
-				disableTelemetry: true
+				disableTelemetry: true,
+				reactQuery: {
+					clientConfig: {
+						defaultOptions: {
+							queries: {
+								// a 401 stays one, retrying only delays the session expired page
+								retry: (failureCount, error) =>
+									(error as { statusCode?: number }).statusCode !== 401 && failureCount < 3
+							}
+						}
+					}
+				}
 			}}>
 			<Routes>
 				<Route
 					element={
-						<Authenticated key="authenticated-routes" fallback={<CatchAllNavigate to="/login" />}>
+						<Authenticated key="authenticated-routes" fallback={<AuthFallback />}>
 							<ThemedLayout Sider={CustomSider} Header={HeaderContent}>
 								<Outlet />
 							</ThemedLayout>
 						</Authenticated>
 					}>
-					<Route index element={<NavigateToResource resource="flows" />} />
+					<Route index element={<HomeRedirect />} />
 
 					<Route path="/flows">
 						<Route
@@ -122,6 +145,14 @@ function RefineApp() {
 							element={
 								<ProtectedRoute resource="flows">
 									<FlowList />
+								</ProtectedRoute>
+							}
+						/>
+						<Route
+							path="show/:id"
+							element={
+								<ProtectedRoute resource="flows" action="show">
+									<FlowShow />
 								</ProtectedRoute>
 							}
 						/>
@@ -205,17 +236,50 @@ function RefineApp() {
 						/>
 					</Route>
 
+					{getAuthConfig().api_keys && (
+						<Route path="/keys">
+							<Route
+								index
+								element={
+									<ProtectedRoute resource="keys">
+										<KeyList />
+									</ProtectedRoute>
+								}
+							/>
+							<Route
+								path="create"
+								element={
+									<ProtectedRoute resource="keys" action="create">
+										<KeyCreate />
+									</ProtectedRoute>
+								}
+							/>
+							<Route
+								path="edit/:id"
+								element={
+									<ProtectedRoute resource="keys" action="edit">
+										<KeyEdit />
+									</ProtectedRoute>
+								}
+							/>
+						</Route>
+					)}
+
 					<Route path="*" element={<ErrorComponent />} />
 				</Route>
 
 				<Route
 					element={
 						<Authenticated key="auth-pages" fallback={<Outlet />}>
-							<NavigateToResource resource="jobs" />
+							<Navigate to="/" replace />
 						</Authenticated>
 					}>
-					<Route path="/login" element={<LoginPage />} />
+					<Route path={LOGIN_PATH} element={<LoginPage />} />
+					<Route path={SESSION_EXPIRED_PATH} element={<SessionExpiredPage />} />
 				</Route>
+
+				{/* Outside of Authenticated, whose check would drop the user being signed in */}
+				<Route path={LOGIN_CALLBACK_PATH} element={<LoginCallbackPage />} />
 			</Routes>
 			<UnsavedChangesNotifier />
 			<DocumentTitleHandler

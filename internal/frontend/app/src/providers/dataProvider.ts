@@ -1,6 +1,6 @@
 import type { DataProvider } from '@refinedev/core';
 import type { components } from '../types/api';
-import { getApiKey } from './authProvider';
+import { authHeaders, isSignedOut, markUnauthorized } from './authProvider';
 
 type Job = components['schemas']['Job'];
 type JobWithStatus = components['schemas']['JobWithStatus'];
@@ -9,11 +9,22 @@ type ScheduleResponse = components['schemas']['ScheduleResponse'];
 
 const API_URL = '/api/v1';
 
+// Refine's onError tells an ended session by the status code
+function requestError(message: string, statusCode: number): Error {
+	if (statusCode === 401) {
+		markUnauthorized();
+	}
+	return Object.assign(new Error(message), { statusCode });
+}
+
 async function fetcher(url: string, options?: RequestInit) {
-	const apiKey = getApiKey();
+	if (isSignedOut()) {
+		throw requestError('Unauthorized', 401);
+	}
+
 	const headers: HeadersInit = {
 		'Content-Type': 'application/json',
-		...(apiKey && { 'X-Api-Key': apiKey }),
+		...authHeaders(),
 		...options?.headers
 	};
 
@@ -24,11 +35,11 @@ async function fetcher(url: string, options?: RequestInit) {
 
 	if (!response.ok) {
 		const error = await response.json().catch(() => ({ error: response.statusText }));
-		throw new Error(error.error || 'Request failed');
+		throw requestError(error.error || 'Request failed', response.status);
 	}
 
-	// Handle responses with no body (201 Created, 204 No Content)
-	if (response.status === 201 || response.status === 204) {
+	// Handle responses with no body (204 No Content)
+	if (response.status === 204) {
 		return null;
 	}
 

@@ -2,7 +2,7 @@ import { FlowLink } from "../../components/FlowLink";
 import { RefreshButton } from "../../components/RefreshButton";
 import { StatusTag } from "../../components/StatusTag";
 import { POLLING_INTERVAL_DETAIL } from "../../constants";
-import { getApiKey } from "../../providers/authProvider";
+import { authHeaders } from "../../providers/authProvider";
 import type { components } from "../../types/api";
 import { Show, DeleteButton } from "@refinedev/antd";
 import { useShow, useNavigation } from "@refinedev/core";
@@ -68,13 +68,8 @@ export function JobShow() {
       setLogsLoading(true);
       setLogsError(null);
       try {
-        const apiKey = getApiKey();
-        const headers: HeadersInit = {};
-        if (apiKey) {
-          headers["X-Api-Key"] = apiKey;
-        }
         const response = await fetch(`/api/v1/jobs/${record.id}/logs`, {
-          headers,
+          headers: authHeaders(),
           signal: controller.signal,
         });
         if (!response.ok) {

@@ -1,7 +1,7 @@
 import { RefreshButton } from "../../components/RefreshButton";
 import { POLLING_INTERVAL_LIST } from "../../constants";
 import { PlayCircleOutlined } from "@ant-design/icons";
-import { List, useTable, DeleteButton, EditButton } from "@refinedev/antd";
+import { List, useTable, DeleteButton, EditButton, ShowButton } from "@refinedev/antd";
 import { useCan } from "@refinedev/core";
 import { Table, Space, Button } from "antd";
 import { useState } from "react";
@@ -38,6 +38,7 @@ export function FlowList() {
                   <Button type="link" icon={<PlayCircleOutlined />} style={{ color: '#52c41a' }} />
                 </Link>
               )}
+              <ShowButton hideText size="small" type="link" recordItemId={record.id} />
               <EditButton hideText size="small" type="link" recordItemId={record.id} />
               <DeleteButton hideText size="small" type="link" recordItemId={record.id} onSuccess={() => tableQuery.refetch()} danger />
             </Space>
