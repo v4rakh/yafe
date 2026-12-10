@@ -1,10 +1,11 @@
 import { FlowLink } from "../../components/FlowLink";
+import { PageTitle } from "../../components/PageTitle";
 import { RefreshButton } from "../../components/RefreshButton";
 import { StatusTag, inferJobStatus } from "../../components/StatusTag";
 import { POLLING_INTERVAL_LIST } from "../../constants";
 import type { components } from "../../types/api";
 import { List, useTable, DeleteButton, ShowButton } from "@refinedev/antd";
-import { Table, Space } from "antd";
+import { Result, Table, Space } from "antd";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -25,9 +26,10 @@ export function JobList() {
   });
 
   return (
-    <List headerButtons={({ defaultButtons }) => (<>{defaultButtons}<RefreshButton onClick={() => tableQuery.refetch()} loading={tableQuery.isFetching} autoRefresh={autoRefresh} onAutoRefreshChange={setAutoRefresh} /></>)}>
+    <List title={<PageTitle title={t("jobs.jobs")} help={t("jobs.help")} />} headerButtons={({ defaultButtons }) => (<>{defaultButtons}<RefreshButton onClick={() => tableQuery.refetch()} loading={tableQuery.isFetching} autoRefresh={autoRefresh} onAutoRefreshChange={setAutoRefresh} /></>)}>
       <Table
         {...tableProps}
+        locale={{ emptyText: <Result status="404" title={t("jobs.empty")} /> }}
         rowKey="id"
         pagination={{
           ...tableProps.pagination,

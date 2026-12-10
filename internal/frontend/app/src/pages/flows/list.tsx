@@ -1,9 +1,10 @@
+import { PageTitle } from "../../components/PageTitle";
 import { RefreshButton } from "../../components/RefreshButton";
 import { POLLING_INTERVAL_LIST } from "../../constants";
-import { PlayCircleOutlined } from "@ant-design/icons";
-import { List, useTable, DeleteButton, EditButton, ShowButton } from "@refinedev/antd";
+import { PlayCircleOutlined, PlusOutlined } from "@ant-design/icons";
+import { CreateButton, List, useTable, DeleteButton, EditButton, ShowButton } from "@refinedev/antd";
 import { useCan } from "@refinedev/core";
-import { Table, Space, Button } from "antd";
+import { Result, Table, Space, Button } from "antd";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -26,8 +27,9 @@ export function FlowList() {
   });
 
   return (
-    <List headerButtons={({ defaultButtons }) => (<>{defaultButtons}<RefreshButton onClick={() => tableQuery.refetch()} loading={tableQuery.isFetching} autoRefresh={autoRefresh} onAutoRefreshChange={setAutoRefresh} /></>)}>
-      <Table {...tableProps} rowKey="id">
+    <List title={<PageTitle title={t("flows.flows")} help={t("flows.help")} />} canCreate={false} headerButtons={() => <RefreshButton onClick={() => tableQuery.refetch()} loading={tableQuery.isFetching} autoRefresh={autoRefresh} onAutoRefreshChange={setAutoRefresh} />}>
+      <CreateButton type="link" icon={<PlusOutlined />} style={{ marginBottom: 16 }} />
+      <Table {...tableProps} locale={{ emptyText: <Result status="404" title={t("flows.empty")} /> }} rowKey="id">
         <Table.Column dataIndex="name" title={t("common.name")} />
         <Table.Column
           title={t("common.actions")}

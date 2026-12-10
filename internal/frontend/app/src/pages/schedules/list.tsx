@@ -1,11 +1,13 @@
 import { FlowLink } from "../../components/FlowLink";
+import { PageTitle } from "../../components/PageTitle";
 import { RefreshButton } from "../../components/RefreshButton";
 import { POLLING_INTERVAL_LIST } from "../../constants";
 import { enableSchedule, disableSchedule } from "../../providers/dataProvider";
 import type { components } from "../../types/api";
-import { List, useTable, DeleteButton, ShowButton, EditButton } from "@refinedev/antd";
+import { PlusOutlined } from "@ant-design/icons";
+import { CreateButton, List, useTable, DeleteButton, ShowButton, EditButton } from "@refinedev/antd";
 import { useCan } from "@refinedev/core";
-import { Table, Space, Switch, Tag, App } from "antd";
+import { Result, Table, Space, Switch, Tag, App } from "antd";
 import { useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -51,8 +53,9 @@ export function ScheduleList() {
   );
 
   return (
-    <List headerButtons={({ defaultButtons }) => (<>{defaultButtons}<RefreshButton onClick={() => tableQuery.refetch()} loading={tableQuery.isFetching} autoRefresh={autoRefresh} onAutoRefreshChange={setAutoRefresh} /></>)}>
-      <Table {...tableProps} rowKey="name">
+    <List title={<PageTitle title={t("schedules.schedules")} help={t("schedules.help")} />} canCreate={false} headerButtons={() => <RefreshButton onClick={() => tableQuery.refetch()} loading={tableQuery.isFetching} autoRefresh={autoRefresh} onAutoRefreshChange={setAutoRefresh} />}>
+      <CreateButton type="link" icon={<PlusOutlined />} style={{ marginBottom: 16 }} />
+      <Table {...tableProps} locale={{ emptyText: <Result status="404" title={t("schedules.empty")} /> }} rowKey="name">
         <Table.Column dataIndex="name" title={t("common.name")} />
         <Table.Column
           dataIndex="flow"

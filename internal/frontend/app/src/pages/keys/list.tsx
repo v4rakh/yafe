@@ -1,7 +1,9 @@
 import { roleDescriptionKey } from './form';
+import { PageTitle } from '../../components/PageTitle';
 import type { components } from '../../types/api';
-import { List, useTable, EditButton, DeleteButton } from '@refinedev/antd';
-import { Table, Space, Tag, Tooltip } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
+import { CreateButton, List, useTable, EditButton, DeleteButton } from '@refinedev/antd';
+import { Result, Table, Space, Tag, Tooltip } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 type APIKey = components['schemas']['APIKey'];
@@ -14,8 +16,9 @@ export function KeyList() {
 	});
 
 	return (
-		<List>
-			<Table {...tableProps} rowKey="id">
+		<List title={<PageTitle title={t('keys.keys')} help={t('keys.help')} />} canCreate={false}>
+			<CreateButton type="link" icon={<PlusOutlined />} style={{ marginBottom: 16 }} />
+			<Table {...tableProps} locale={{ emptyText: <Result status="404" title={t('keys.empty')} /> }} rowKey="id">
 				<Table.Column dataIndex="name" title={t('common.name')} />
 				<Table.Column
 					dataIndex="roles"

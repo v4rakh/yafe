@@ -1,3 +1,4 @@
+import { AppBreadcrumb } from './components/AppBreadcrumb';
 import { AppHeader } from './components/AppHeader';
 import { AuthFallback, HomeRedirect } from './components/AuthRedirects';
 import { ProtectedRoute } from './components/ProtectedRoute';
@@ -105,6 +106,7 @@ function RefineApp() {
 			]}
 			options={{
 				syncWithLocation: true,
+				breadcrumb: <AppBreadcrumb />,
 				warnWhenUnsavedChanges: true,
 				disableTelemetry: true,
 				reactQuery: {
