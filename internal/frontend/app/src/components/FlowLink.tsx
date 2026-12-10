@@ -19,7 +19,6 @@ export function FlowLink({ flowName }: FlowLinkProps) {
 	const { result } = useList<Flow>({
 		resource: 'flows',
 		pagination: { mode: 'off' },
-		// without the role, the request would only fail
 		queryOptions: { enabled: canRead?.can === true }
 	});
 

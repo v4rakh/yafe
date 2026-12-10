@@ -3,7 +3,6 @@ import { Button, Result } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
-// Shown instead of the old page, which would keep polling into 401s
 export function SessionExpiredPage() {
 	const { t } = useTranslation();
 	const navigate = useNavigate();

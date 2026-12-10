@@ -13,7 +13,6 @@ export function KeyCreate() {
 	const { list } = useNavigation();
 	const [createdKey, setCreatedKey] = useState<string | null>(null);
 	const { formProps, saveButtonProps } = useForm<CreateAPIKeyResponse>({
-		// the key is only shown once, so it stays on this page until it was noted
 		redirect: false,
 		onMutationSuccess: ({ data }) => setCreatedKey(data.key)
 	});

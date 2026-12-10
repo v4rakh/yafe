@@ -29,7 +29,6 @@ async function getPermissions(): Promise<{ roles: string[]; authRequired: boolea
 			// a 401 here would render access denied over the page and drop the page's own 401 handling, see onError
 			await endSession();
 		}
-		// Empty username means no auth required
 		cachedPermissions = { roles: profile?.roles ?? [], authRequired: !profile || profile.username !== '' };
 	} catch {
 		cachedPermissions = { roles: [], authRequired: true };

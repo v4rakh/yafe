@@ -20,12 +20,10 @@ const allRoles: Role[] = [
 // i18next splits keys at ':', so jobs:read is looked up as roleDescriptions.jobs.read
 export const roleDescriptionKey = (role: string) => `keys.roleDescriptions.${role.replace(':', '.')}`;
 
-// Fields for creating and editing an API key
 export function KeyFormFields() {
 	const { t } = useTranslation();
 	const { data: identity } = useGetIdentity<{ roles: Role[] }>();
 
-	// yafe rejects roles the user doesn't have; without authentication, there is no identity and no limit
 	const options = allRoles.map((role) => ({
 		label: role,
 		value: role,

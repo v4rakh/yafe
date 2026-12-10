@@ -182,7 +182,6 @@ func (s *Server) buildHandler(authenticator auth.Authenticator, tokens auth.Toke
 	// Root mux combines API (with auth) and static files (no auth)
 	rootMux := http.NewServeMux()
 	rootMux.Handle("/api/", apiHandler)
-	// Needed before signing in
 	rootMux.HandleFunc("GET /api/v1/auth/config", s.handleAuthConfig)
 
 	// Serve embedded frontend if available

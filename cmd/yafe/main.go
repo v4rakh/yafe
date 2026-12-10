@@ -34,9 +34,6 @@ const (
 	Name    = "YaFE"
 	Version = "0.1.2"
 
-	// an identity provider which takes longer is treated as unreachable
-	oidcDiscoveryTimeout = 10 * time.Second
-
 	// Serve command flags
 	flagQueueDir         = "queue-dir"
 	flagFlowsDir         = "flows-dir"
@@ -81,6 +78,7 @@ const (
 	flagAuthOIDCUserClaim    = "auth-oidc-username-claim"
 	flagAuthOIDCRolesClaim   = "auth-oidc-roles-claim"
 	flagAuthOIDCRolePrefix   = "auth-oidc-role-prefix"
+	flagAuthOIDCTimeout      = "auth-oidc-discovery-timeout"
 
 	// Security header flags (serve command)
 	flagShCspEnabled           = "sh-csp-enabled"
@@ -137,6 +135,7 @@ const (
 	envAuthOIDCUserClaim    = "YAFE_AUTH_OIDC_USERNAME_CLAIM"
 	envAuthOIDCRolesClaim   = "YAFE_AUTH_OIDC_ROLES_CLAIM"
 	envAuthOIDCRolePrefix   = "YAFE_AUTH_OIDC_ROLE_PREFIX"
+	envAuthOIDCTimeout      = "YAFE_AUTH_OIDC_DISCOVERY_TIMEOUT"
 
 	// Environment variables (security headers)
 	envShCspEnabled           = "YAFE_SH_CSP_ENABLED"
@@ -446,6 +445,12 @@ var serveCmd = &cli.Command{
 			Usage:   "prefix of role names in the roles claim, e.g. yafe:jobs:read",
 			Sources: cli.EnvVars(envAuthOIDCRolePrefix),
 		},
+		&cli.DurationFlag{
+			Name:    flagAuthOIDCTimeout,
+			Value:   10 * time.Second,
+			Usage:   "how long to wait for the identity provider on start, yafe doesn't start without it",
+			Sources: cli.EnvVars(envAuthOIDCTimeout),
+		},
 		// Security header flags
 		&cli.BoolFlag{
 			Name:    flagShCspEnabled,
@@ -559,8 +564,7 @@ var serveCmd = &cli.Command{
 			if cmd.String(flagAuthOIDCClientID) == "" {
 				return cli.Exit(fmt.Errorf("--%s required with --%s", flagAuthOIDCClientID, flagAuthOIDCIssuerURL), 1)
 			}
-			// nobody could sign in to the web interface without it, so yafe doesn't start
-			discoverCtx, cancelDiscover := context.WithTimeout(ctx, oidcDiscoveryTimeout)
+			discoverCtx, cancelDiscover := context.WithTimeout(ctx, cmd.Duration(flagAuthOIDCTimeout))
 			oidcVerifier, err = auth.NewOIDCVerifier(discoverCtx, auth.OIDCConfig{
 				IssuerURL:     issuerURL,
 				ClientID:      cmd.String(flagAuthOIDCClientID),
@@ -576,7 +580,6 @@ var serveCmd = &cli.Command{
 			}
 		}
 
-		// API keys can be managed at runtime by whoever has the role, once any credentials are configured
 		var keyStore *auth.KeyStore
 		if authenticator != nil || oidcVerifier != nil {
 			keysFile := cmp.Or(cmd.String(flagAuthKeysFile), filepath.Join(stateHome, "yafe", "keys.json"))

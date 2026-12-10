@@ -120,7 +120,6 @@ function RefineApp() {
 					clientConfig: {
 						defaultOptions: {
 							queries: {
-								// a 401 stays one, retrying only delays the session expired page
 								retry: (failureCount, error) =>
 									(error as { statusCode?: number }).statusCode !== 401 && failureCount < 3
 							}

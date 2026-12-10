@@ -95,6 +95,7 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 | `YAFE_AUTH_OIDC_USERNAME_CLAIM`    | Claim shown as user name, falls back to `sub`                                           | `preferred_username` |
 | `YAFE_AUTH_OIDC_ROLES_CLAIM`       | Claim holding the roles, a dotted path reaches nested claims                            | `groups`          |
 | `YAFE_AUTH_OIDC_ROLE_PREFIX`       | Prefix of role names in the roles claim                                                 | `yafe:`           |
+| `YAFE_AUTH_OIDC_DISCOVERY_TIMEOUT` | How long to wait for the identity provider on start                                     | `10s`             |
 | `YAFE_AUTH_TRUSTED_PROXIES`        | Reverse proxy IPs or CIDR ranges (comma-separated), needed to limit logins per client   | -                 |
 | `YAFE_AUTH_LIMIT_MAX_FAILURES`     | Failed logins per client IP before it gets `429`                                        | `5`               |
 | `YAFE_AUTH_LIMIT_WINDOW`           | Time after which failed logins are forgotten                                            | `1m`              |
@@ -236,7 +237,7 @@ yafe serve --auth-oidc-issuer-url https://id.example.com/realms/main --auth-oidc
 ```
 
 The issuer is discovered at `/.well-known/openid-configuration` when yafe starts. yafe doesn't start when it can't reach
-the identity provider within 10 seconds, since nobody could sign in. With Docker Compose, let it restart
+the identity provider within 10 seconds (`YAFE_AUTH_OIDC_DISCOVERY_TIMEOUT`), since nobody could sign in. With Docker Compose, let it restart
 (`restart: unless-stopped`) while the identity provider is still starting.
 
 The web interface takes its settings from yafe (`/api/v1/auth/config`), so nothing has to be configured for it

@@ -10,7 +10,6 @@ import { useLocation, useSearchParams } from 'react-router-dom';
 
 const { Title, Text } = Typography;
 
-// With single sign-on, the web interface only signs in at the identity provider; API keys remain for integrations
 export function LoginPage() {
 	const userManager = getUserManager();
 	return userManager ? <SingleSignOn userManager={userManager} /> : <ApiKeyLogin />;

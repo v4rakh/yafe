@@ -42,7 +42,6 @@ export function getApiKey(): string | null {
 	return sessionStorage.getItem(API_KEY_STORAGE_KEY);
 }
 
-// Headers which authenticate a request, with the API key signed in with or the access token of single sign-on
 export function authHeaders(): Record<string, string> {
 	const apiKey = getApiKey();
 	if (apiKey) {
@@ -52,12 +51,10 @@ export function authHeaders(): Record<string, string> {
 	return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-// Identifies the credentials in use, a renewed token gets the profile and its roles anew
 export function credentialKey(): string {
 	return getApiKey() ?? getOidcAccessToken() ?? '';
 }
 
-// With single sign-on there is no other way in, so without a token yafe could only answer 401
 export function isSignedOut(): boolean {
 	return !credentialKey() && !!getAuthConfig().oidc;
 }
@@ -66,7 +63,6 @@ export function isSessionExpired(): boolean {
 	return sessionStorage.getItem(SESSION_STORAGE_KEY) === 'expired';
 }
 
-// Set by a 401, until signing in again
 let unauthorized = false;
 
 export function isUnauthorized(): boolean {
@@ -93,7 +89,6 @@ export async function expireSession(): Promise<void> {
 	await getUserManager()?.removeUser();
 }
 
-// Leaves the page for the session expired page, or for the login page when no session was active
 export async function endSession(): Promise<void> {
 	await expireSession();
 	window.location.replace(withReturnTo(isSessionExpired() ? SESSION_EXPIRED_PATH : LOGIN_PATH, currentPath()));
@@ -227,7 +222,6 @@ export const authProvider: AuthProvider = {
 			const profile = await fetchProfile();
 
 			if (!profile) {
-				// 401 - no credentials, or ones which are not accepted anymore
 				await expireSession();
 				return {
 					authenticated: false,
@@ -235,7 +229,6 @@ export const authProvider: AuthProvider = {
 				};
 			}
 
-			// Empty username means no auth required
 			if (profile.username) {
 				startSession();
 			}

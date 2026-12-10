@@ -39,7 +39,7 @@ type User struct {
 	Hash  []byte // bcrypt hash of the API key
 	Roles []Role
 
-	ExpiresAt time.Time // zero = never
+	ExpiresAt time.Time
 }
 
 // Expired reports whether the user's key expired at now.
