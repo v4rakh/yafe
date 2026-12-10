@@ -1266,3 +1266,32 @@ func TestServer_MaxBodySize(t *testing.T) {
 		assert.Equal(t, want, rec.Code)
 	}
 }
+
+func TestServer_UnmatchedRoutesAnswerJSON(t *testing.T) {
+	srv := setupTestServer(t)
+
+	t.Run("unknown path", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		srv.socketHandler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/nope", nil))
+
+		assert.Equal(t, http.StatusNotFound, rec.Code)
+		assertJSONError(t, rec, "not found")
+	})
+
+	t.Run("method without route", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		srv.socketHandler.ServeHTTP(rec, httptest.NewRequest(http.MethodPatch, "/api/v1/flows", nil))
+
+		assert.Equal(t, http.StatusMethodNotAllowed, rec.Code)
+		assert.Contains(t, rec.Header().Get("Allow"), http.MethodGet)
+		assertJSONError(t, rec, "method not allowed")
+	})
+
+	t.Run("matched route keeps path values", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		srv.socketHandler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/flows/nonexistent", nil))
+
+		assert.Equal(t, http.StatusNotFound, rec.Code)
+		assertJSONError(t, rec, "flow not found")
+	})
+}

@@ -173,7 +173,7 @@ func (s *Server) buildHandler(authenticator auth.Authenticator, tokens auth.Toke
 	}
 
 	// Apply auth middleware and access logging to API routes
-	var apiHandler http.Handler = apiMux
+	var apiHandler = s.unmatchedAsJSON(apiMux)
 	apiHandler = auth.LogAccess(apiHandler)
 	apiHandler = auth.Middleware(authenticator, tokens, required, s.config.LoginLimits)(apiHandler)
 
@@ -1094,3 +1094,30 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request) {
 		Roles:    roles,
 	})
 }
+
+// unmatchedAsJSON answers requests without a route in JSON like every handler, instead of the mux's plain text.
+func (s *Server) unmatchedAsJSON(mux *http.ServeMux) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handler, pattern := mux.Handler(r)
+		if pattern != "" {
+			// through the mux, which sets the path values
+			mux.ServeHTTP(w, r)
+			return
+		}
+
+		// the mux's handler sets the status and headers such as Allow, only its text body is replaced
+		status := &statusOnlyWriter{ResponseWriter: w, code: http.StatusNotFound}
+		handler.ServeHTTP(status, r)
+		s.writeError(w, status.code, strings.ToLower(http.StatusText(status.code)))
+	})
+}
+
+// statusOnlyWriter keeps the status code and headers, but drops the body.
+type statusOnlyWriter struct {
+	http.ResponseWriter
+	code int
+}
+
+func (w *statusOnlyWriter) WriteHeader(code int) { w.code = code }
+
+func (w *statusOnlyWriter) Write(b []byte) (int, error) { return len(b), nil }
