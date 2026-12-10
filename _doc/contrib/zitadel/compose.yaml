@@ -1,0 +1,52 @@
+# Zitadel for trying single sign-on locally, see README.md. Not for production: fixed master key, no TLS.
+services:
+  zitadel:
+    image: ghcr.io/zitadel/zitadel:v4.21.0
+    command: start-from-init --masterkey "MasterkeyNeedsToHave32Characters" --tlsMode disabled
+    # the named volume for the setup token belongs to root, the image's own user cannot write to it
+    user: "0"
+    environment:
+      ZITADEL_EXTERNALDOMAIN: localhost
+      ZITADEL_EXTERNALPORT: 8280
+      ZITADEL_EXTERNALSECURE: "false"
+      ZITADEL_DATABASE_POSTGRES_HOST: db
+      ZITADEL_DATABASE_POSTGRES_PORT: 5432
+      ZITADEL_DATABASE_POSTGRES_DATABASE: zitadel
+      ZITADEL_DATABASE_POSTGRES_USER_USERNAME: zitadel
+      ZITADEL_DATABASE_POSTGRES_USER_PASSWORD: zitadel
+      ZITADEL_DATABASE_POSTGRES_USER_SSL_MODE: disable
+      ZITADEL_DATABASE_POSTGRES_ADMIN_USERNAME: postgres
+      ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD: postgres
+      ZITADEL_DATABASE_POSTGRES_ADMIN_SSL_MODE: disable
+      # a machine admin whose token setup.sh uses to create the project, app and users
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_USERNAME: setup
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_NAME: setup
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_PAT_EXPIRATIONDATE: "2099-01-01T00:00:00Z"
+      ZITADEL_FIRSTINSTANCE_PATPATH: /machinekey/pat.txt
+    ports:
+      - "8280:8080"
+    volumes:
+      - machinekey:/machinekey
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 10
+  # one-off, run with: podman compose run --rm setup
+  setup:
+    image: docker.io/library/alpine:3
+    profiles: ["setup"]
+    network_mode: host
+    entrypoint: ["sh", "-c", "apk add --quiet --no-progress curl jq && sh /setup.sh"]
+    volumes:
+      - machinekey:/machinekey:ro
+      - ./setup.sh:/setup.sh:ro
+
+volumes:
+  machinekey:
