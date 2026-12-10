@@ -107,12 +107,12 @@ export function FlowEdit() {
 				<Space>
 					{canRunJobs?.can && (
 						<Link to={`/flows/run/${currentName}`}>
-							<Button type="primary" icon={<PlayCircleOutlined />}>
+							<Button color="green" variant="solid" icon={<PlayCircleOutlined />}>
 								{t('flows.run')}
 							</Button>
 						</Link>
 					)}
-					<DeleteButton onSuccess={() => list('flows')} />
+					<DeleteButton type="link" onSuccess={() => list('flows')} />
 				</Space>
 			)}>
 			<div style={{ marginBottom: 24 }}>

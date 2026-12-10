@@ -53,8 +53,8 @@ export function ScheduleShow() {
       headerButtons={() => (
         <Space>
           <RefreshButton onClick={() => refetch()} loading={isFetching} autoRefresh={autoRefresh} onAutoRefreshChange={setAutoRefresh} />
-          <EditButton />
-          <DeleteButton onSuccess={() => list("schedules")} />
+          <EditButton type="link" />
+          <DeleteButton type="link" onSuccess={() => list("schedules")} />
         </Space>
       )}
     >

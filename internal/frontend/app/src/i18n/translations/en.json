@@ -30,7 +30,9 @@
   },
   "buttons": {
     "autoRefresh": "Auto Refresh",
-    "refresh": "Refresh"
+    "off": "Off",
+    "on": "On",
+    "refresh": "Reload"
   },
   "common": {
     "actions": "Actions",

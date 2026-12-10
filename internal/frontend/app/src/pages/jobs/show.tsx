@@ -100,7 +100,7 @@ export function JobShow() {
   }, [record?.id, canShowLogs, t]);
 
   return (
-    <Show isLoading={isLoading} goBack={null} headerButtons={() => (<Space><RefreshButton onClick={() => query.refetch()} loading={query.isFetching} autoRefresh={autoRefresh} onAutoRefreshChange={setAutoRefresh} /><DeleteButton onSuccess={() => list("jobs")} /></Space>)}>
+    <Show isLoading={isLoading} goBack={null} headerButtons={() => (<Space><RefreshButton onClick={() => query.refetch()} loading={query.isFetching} autoRefresh={autoRefresh} onAutoRefreshChange={setAutoRefresh} /><DeleteButton type="link" onSuccess={() => list("jobs")} /></Space>)}>
       <Title level={5}>{t("jobs.details")}</Title>
       {record && (
         <>

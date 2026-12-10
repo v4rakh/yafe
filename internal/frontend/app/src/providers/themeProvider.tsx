@@ -22,7 +22,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
 	return (
 		<ThemeContext.Provider value={{ isDarkTheme, toggleTheme }}>
-			<ConfigProvider theme={{ algorithm: isDarkTheme ? theme.darkAlgorithm : theme.defaultAlgorithm }}>
+			<ConfigProvider
+				variant="filled"
+				input={{ allowClear: true }}
+				theme={{ algorithm: isDarkTheme ? theme.darkAlgorithm : theme.defaultAlgorithm }}>
 				{children}
 			</ConfigProvider>
 		</ThemeContext.Provider>
