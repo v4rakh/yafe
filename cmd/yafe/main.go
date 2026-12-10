@@ -32,7 +32,7 @@ import (
 
 const (
 	Name    = "YaFE"
-	Version = "0.1.2"
+	Version = "0.2.0"
 
 	// Serve command flags
 	flagQueueDir         = "queue-dir"
