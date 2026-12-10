@@ -1,7 +1,6 @@
+import { AppHeader } from './components/AppHeader';
 import { AuthFallback, HomeRedirect } from './components/AuthRedirects';
-import { CustomSider } from './components/CustomSider';
 import { ProtectedRoute } from './components/ProtectedRoute';
-import { UserHeader } from './components/UserHeader';
 import { FlowList, FlowCreate, FlowEdit, FlowRun, FlowShow } from './pages/flows';
 import { JobList, JobShow } from './pages/jobs';
 import { KeyList, KeyCreate, KeyEdit } from './pages/keys';
@@ -19,7 +18,7 @@ import { CalendarOutlined, ThunderboltOutlined, ApartmentOutlined, KeyOutlined }
 import { ThemedLayout, ErrorComponent } from '@refinedev/antd';
 import { Refine, Authenticated } from '@refinedev/core';
 import routerProvider, { UnsavedChangesNotifier, DocumentTitleHandler } from '@refinedev/react-router';
-import { App as AntdApp } from 'antd';
+import { App as AntdApp, Layout, Space, Typography } from 'antd';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BrowserRouter, Routes, Route, Outlet, Navigate } from 'react-router-dom';
@@ -28,23 +27,14 @@ import './i18n';
 
 const titleSuffix = ' | YaFE';
 
-const styles = {
-	header: {
-		display: 'flex',
-		alignItems: 'center',
-		justifyContent: 'flex-end',
-		padding: '0 24px',
-		height: 64,
-		background: '#fff',
-		borderBottom: '1px solid #f0f0f0'
-	}
-} as const;
-
-function HeaderContent() {
+function Footer() {
 	return (
-		<div style={styles.header}>
-			<UserHeader />
-		</div>
+		<Layout.Footer style={{ textAlign: 'center' }}>
+			<Space>
+				<Typography.Text>&copy; {new Date().getFullYear()}</Typography.Text>
+				<Typography.Text>{__APP_VERSION__}</Typography.Text>
+			</Space>
+		</Layout.Footer>
 	);
 }
 
@@ -132,7 +122,7 @@ function RefineApp() {
 				<Route
 					element={
 						<Authenticated key="authenticated-routes" fallback={<AuthFallback />}>
-							<ThemedLayout Sider={CustomSider} Header={HeaderContent}>
+							<ThemedLayout Sider={() => null} Header={AppHeader} Footer={Footer}>
 								<Outlet />
 							</ThemedLayout>
 						</Authenticated>

@@ -148,6 +148,9 @@
       "nameTooLong": "The name can have at most 100 characters"
     }
   },
+  "menu": {
+    "open": "Open the menu"
+  },
   "notifications": {
     "createError": "Error creating (status code: {{statusCode}})",
     "createSuccess": "Created successfully",
@@ -178,5 +181,9 @@
       "nameRequired": "Please enter a schedule name",
       "typeRequired": "Please select a type"
     }
+  },
+  "theme": {
+    "toggleDark": "Enable dark theme",
+    "toggleLight": "Enable light theme"
   }
 }
