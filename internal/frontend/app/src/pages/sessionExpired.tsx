@@ -1,3 +1,4 @@
+import { AppBreadcrumb } from '../components/AppBreadcrumb';
 import { LOGIN_PATH, withReturnTo } from '../providers/oidc';
 import { Button, Result } from 'antd';
 import { useTranslation } from 'react-i18next';
@@ -9,7 +10,8 @@ export function SessionExpiredPage() {
 	const [searchParams] = useSearchParams();
 
 	return (
-		<div style={{ height: '100vh', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+		<>
+			<AppBreadcrumb label={t('auth.sessionExpired')} />
 			<Result
 				status="warning"
 				title={t('auth.sessionExpired')}
@@ -23,6 +25,6 @@ export function SessionExpiredPage() {
 					</Button>
 				}
 			/>
-		</div>
+		</>
 	);
 }

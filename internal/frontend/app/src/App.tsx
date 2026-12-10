@@ -1,5 +1,5 @@
 import { AppBreadcrumb } from './components/AppBreadcrumb';
-import { AppHeader } from './components/AppHeader';
+import { AppHeader, GuestHeader } from './components/AppHeader';
 import { AuthFallback, HomeRedirect } from './components/AuthRedirects';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { FlowList, FlowCreate, FlowEdit, FlowRun, FlowShow } from './pages/flows';
@@ -262,7 +262,13 @@ function RefineApp() {
 
 				<Route
 					element={
-						<Authenticated key="auth-pages" fallback={<Outlet />}>
+						<Authenticated
+							key="auth-pages"
+							fallback={
+								<ThemedLayout Sider={() => null} Header={GuestHeader} Footer={Footer}>
+									<Outlet />
+								</ThemedLayout>
+							}>
 							<Navigate to="/" replace />
 						</Authenticated>
 					}>

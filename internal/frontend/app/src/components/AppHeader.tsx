@@ -1,5 +1,13 @@
+import { LOGIN_PATH } from '../providers/oidc';
 import { useTheme } from '../providers/themeProvider';
-import { LoadingOutlined, LogoutOutlined, MenuOutlined, MoonOutlined, SunOutlined } from '@ant-design/icons';
+import {
+	LoadingOutlined,
+	LogoutOutlined,
+	MenuOutlined,
+	MoonOutlined,
+	SunOutlined,
+	UserOutlined
+} from '@ant-design/icons';
 import { useMenu, useCan, useGetIdentity, useLogout } from '@refinedev/core';
 import { Button, Drawer, Grid, Layout, Menu, MenuProps, Tooltip, Typography, theme } from 'antd';
 import { useState } from 'react';
@@ -79,6 +87,19 @@ export function AppHeader() {
 	}
 
 	return <HeaderBar menuItems={menuItems} />;
+}
+
+// without a session, checking access would fail and end the session, so the login pages only link to the login
+export function GuestHeader() {
+	const { t } = useTranslation();
+
+	return (
+		<HeaderBar
+			menuItems={[
+				{ key: 'menu_login', icon: <UserOutlined />, label: <Link to={LOGIN_PATH}>{t('auth.login')}</Link> }
+			]}
+		/>
+	);
 }
 
 function HeaderBar({ menuItems }: { menuItems: MenuProps['items'] }) {

@@ -4,8 +4,10 @@ import { Breadcrumb } from 'antd';
 import { Link } from 'react-router-dom';
 
 // refine's own breadcrumb hides on list pages and only shows home with a resource at "/"
-export function AppBreadcrumb() {
+// pages without a resource, like the login, pass their label
+export function AppBreadcrumb({ label }: { label?: string }) {
 	const { breadcrumbs } = useBreadcrumb();
+	const shown: { label: string; href?: string }[] = label ? [{ label }] : breadcrumbs;
 
 	const items = [
 		{
@@ -16,9 +18,9 @@ export function AppBreadcrumb() {
 				</Link>
 			)
 		},
-		...breadcrumbs.map(({ label, href }, i) => ({
+		...shown.map(({ label, href }, i) => ({
 			key: label,
-			title: href && i < breadcrumbs.length - 1 ? <Link to={href}>{label}</Link> : label
+			title: href && i < shown.length - 1 ? <Link to={href}>{label}</Link> : label
 		}))
 	];
 

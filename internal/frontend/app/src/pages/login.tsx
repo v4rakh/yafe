@@ -1,14 +1,13 @@
+import { AppBreadcrumb } from '../components/AppBreadcrumb';
 import { getCheckError } from '../providers/authProvider';
 import { getUserManager } from '../providers/oidc';
 import { KeyOutlined, LoginOutlined } from '@ant-design/icons';
 import { useLogin } from '@refinedev/core';
-import { Form, Input, Button, Card, Typography, Alert, Space, Spin, theme } from 'antd';
+import { Form, Input, Button, Card, Alert, Flex, Space, Spin } from 'antd';
 import type { UserManager } from 'oidc-client-ts';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useSearchParams } from 'react-router-dom';
-
-const { Title, Text } = Typography;
 
 export function LoginPage() {
 	const userManager = getUserManager();
@@ -24,31 +23,20 @@ function LoginCard({
 	onCloseError: () => void;
 	children: ReactNode;
 }) {
-	const { token } = theme.useToken();
+	const { t } = useTranslation();
 	return (
-		<div
-			style={{
-				height: '100vh',
-				display: 'flex',
-				justifyContent: 'center',
-				alignItems: 'center',
-				background: token.colorBgLayout
-			}}>
-			<Card style={{ width: 400, boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}>
-				<Space direction="vertical" size="large" style={{ width: '100%' }}>
-					<div style={{ textAlign: 'center' }}>
-						<Title level={2} style={{ marginBottom: 8 }}>
-							YaFE
-						</Title>
-						<Text type="secondary">Yet another Flow Engine</Text>
-					</div>
+		<>
+			<AppBreadcrumb label={t('auth.login')} />
+			<Flex justify="center" style={{ marginTop: 16 }}>
+				<Card type="inner" title={t('auth.login')} style={{ width: 400, maxWidth: '100%' }}>
+					<Space direction="vertical" size="large" style={{ width: '100%' }}>
+						{error && <Alert message={error} type="error" showIcon closable onClose={onCloseError} />}
 
-					{error && <Alert message={error} type="error" showIcon closable onClose={onCloseError} />}
-
-					{children}
-				</Space>
-			</Card>
-		</div>
+						{children}
+					</Space>
+				</Card>
+			</Flex>
+		</>
 	);
 }
 
@@ -93,7 +81,6 @@ function SingleSignOn({ userManager }: { userManager: UserManager }) {
 					setRedirecting(true);
 				}}
 				block
-				size="large"
 				autoFocus>
 				{t('auth.singleSignOn')}
 			</Button>
@@ -122,16 +109,11 @@ function ApiKeyLogin() {
 					name="apiKey"
 					label={t('auth.apiKey')}
 					rules={[{ required: true, message: t('auth.apiKeyRequired') }]}>
-					<Input.Password
-						prefix={<KeyOutlined />}
-						placeholder={t('auth.apiKeyPlaceholder')}
-						size="large"
-						autoFocus
-					/>
+					<Input.Password prefix={<KeyOutlined />} placeholder={t('auth.apiKeyPlaceholder')} autoFocus />
 				</Form.Item>
 
 				<Form.Item style={{ marginBottom: 0 }}>
-					<Button type="primary" htmlType="submit" loading={isPending} block size="large">
+					<Button type="primary" htmlType="submit" loading={isPending} block>
 						{t('auth.login')}
 					</Button>
 				</Form.Item>
