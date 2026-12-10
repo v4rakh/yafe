@@ -1,2 +1,2 @@
-export { JobList } from "./list";
-export { JobShow } from "./show";
+export { JobList } from './list';
+export { JobShow } from './show';
