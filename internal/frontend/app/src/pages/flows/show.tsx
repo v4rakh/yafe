@@ -3,7 +3,7 @@ import type { components } from "../../types/api";
 import { PlayCircleOutlined } from "@ant-design/icons";
 import { Show, EditButton, DeleteButton } from "@refinedev/antd";
 import { useShow, useCan, useNavigation } from "@refinedev/core";
-import { Typography, Space, Button } from "antd";
+import { Typography, Space, Button, theme } from "antd";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -13,6 +13,7 @@ type FlowResponse = components["schemas"]["FlowResponse"];
 const { Title, Text } = Typography;
 
 export function FlowShow() {
+  const { token } = theme.useToken();
   const { t } = useTranslation();
   const { list } = useNavigation();
   const [autoRefresh, setAutoRefresh] = useState(true);
@@ -54,7 +55,7 @@ export function FlowShow() {
           </Title>
           <pre
             style={{
-              backgroundColor: "#f5f5f5",
+              backgroundColor: token.colorFillTertiary,
               padding: 16,
               borderRadius: 4,
               overflow: "auto",

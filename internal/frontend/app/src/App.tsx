@@ -14,11 +14,12 @@ import { authProvider } from './providers/authProvider';
 import { dataProvider } from './providers/dataProvider';
 import { useAppNotificationProvider } from './providers/notificationProvider';
 import { getAuthConfig, LOGIN_CALLBACK_PATH, LOGIN_PATH, SESSION_EXPIRED_PATH } from './providers/oidc';
+import { ThemeProvider } from './providers/themeProvider';
 import { CalendarOutlined, ThunderboltOutlined, ApartmentOutlined, KeyOutlined } from '@ant-design/icons';
-import { ThemedLayout, RefineThemes, ErrorComponent } from '@refinedev/antd';
+import { ThemedLayout, ErrorComponent } from '@refinedev/antd';
 import { Refine, Authenticated } from '@refinedev/core';
 import routerProvider, { UnsavedChangesNotifier, DocumentTitleHandler } from '@refinedev/react-router';
-import { App as AntdApp, ConfigProvider } from 'antd';
+import { App as AntdApp } from 'antd';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BrowserRouter, Routes, Route, Outlet, Navigate } from 'react-router-dom';
@@ -307,11 +308,11 @@ function RefineApp() {
 export default function App() {
 	return (
 		<BrowserRouter>
-			<ConfigProvider theme={RefineThemes.Purple}>
+			<ThemeProvider>
 				<AntdApp>
 					<RefineApp />
 				</AntdApp>
-			</ConfigProvider>
+			</ThemeProvider>
 		</BrowserRouter>
 	);
 }

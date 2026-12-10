@@ -2,7 +2,7 @@ import { yafeCompletions } from './yafeCompletions';
 import { autocompletion } from '@codemirror/autocomplete';
 import { yaml } from '@codemirror/lang-yaml';
 import CodeMirror from '@uiw/react-codemirror';
-import { useEffect, useState } from 'react';
+import { theme as antdTheme } from 'antd';
 
 interface YamlEditorProps {
 	value?: string;
@@ -11,29 +11,17 @@ interface YamlEditorProps {
 }
 
 export function YamlEditor({ value, onChange, height = '400px' }: YamlEditorProps) {
-	const [theme, setTheme] = useState<'light' | 'dark'>('light');
-
-	useEffect(() => {
-		const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-		setTheme(mediaQuery.matches ? 'dark' : 'light');
-
-		const handler = (e: MediaQueryListEvent) => {
-			setTheme(e.matches ? 'dark' : 'light');
-		};
-
-		mediaQuery.addEventListener('change', handler);
-		return () => mediaQuery.removeEventListener('change', handler);
-	}, []);
+	const { token } = antdTheme.useToken();
 
 	return (
 		<CodeMirror
 			value={value}
 			height={height}
 			minHeight="200px"
-			theme={theme}
+			theme="dark"
 			extensions={[yaml(), autocompletion({ override: [yafeCompletions] })]}
 			onChange={onChange}
-			style={{ border: '1px solid #d9d9d9', borderRadius: 6 }}
+			style={{ border: `1px solid ${token.colorBorder}`, borderRadius: token.borderRadius }}
 		/>
 	);
 }

@@ -2,7 +2,7 @@ import { getCheckError } from '../providers/authProvider';
 import { getUserManager } from '../providers/oidc';
 import { KeyOutlined, LoginOutlined } from '@ant-design/icons';
 import { useLogin } from '@refinedev/core';
-import { Form, Input, Button, Card, Typography, Alert, Space, Spin } from 'antd';
+import { Form, Input, Button, Card, Typography, Alert, Space, Spin, theme } from 'antd';
 import type { UserManager } from 'oidc-client-ts';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -24,6 +24,7 @@ function LoginCard({
 	onCloseError: () => void;
 	children: ReactNode;
 }) {
+	const { token } = theme.useToken();
 	return (
 		<div
 			style={{
@@ -31,7 +32,7 @@ function LoginCard({
 				display: 'flex',
 				justifyContent: 'center',
 				alignItems: 'center',
-				background: '#f0f2f5'
+				background: token.colorBgLayout
 			}}>
 			<Card style={{ width: 400, boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}>
 				<Space direction="vertical" size="large" style={{ width: '100%' }}>
