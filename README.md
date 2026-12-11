@@ -385,6 +385,62 @@ volumes:
     yafe-data:
 ```
 
+**Single instance:** yafe keeps its state in plain files and expects to be the only process using its data
+directory. Do not run several daemons on the same directory, also not on a shared network volume. Use
+`YAFE_WORKERS` to run several jobs at the same time instead.
+
+If yafe stops without finishing its running jobs (crash, `kill -9`, lost node), it marks them as failed on the next
+start. It does not run them again, because steps may not be safe to repeat.
+
+**Kubernetes:** run one replica with a `ReadWriteOncePod` (or `ReadWriteOnce`) volume. `Recreate` stops the old pod
+before the new one starts, so two never share the volume. On `SIGTERM` yafe stops running steps and marks their jobs
+as failed.
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+    name: yafe
+spec:
+    replicas: 1
+    strategy:
+        type: Recreate
+    selector:
+        matchLabels:
+            app: yafe
+    template:
+        metadata:
+            labels:
+                app: yafe
+        spec:
+            containers:
+                - name: yafe
+                  image: git.myservermanager.com/varakh/yafe
+                  ports:
+                      - containerPort: 8080
+                  env:
+                      - name: YAFE_WORKERS
+                        value: "4"
+                  volumeMounts:
+                      - name: data
+                        mountPath: /data
+            volumes:
+                - name: data
+                  persistentVolumeClaim:
+                      claimName: yafe-data
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+    name: yafe-data
+spec:
+    accessModes:
+        - ReadWriteOncePod
+    resources:
+        requests:
+            storage: 1Gi
+```
+
 ### REST API
 
 See [OpenAPI specification](_doc/openapi.yaml) for the full API specification.
