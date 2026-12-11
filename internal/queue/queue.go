@@ -44,6 +44,8 @@ type Queue interface {
 	GetJob(ctx context.Context, jobID string) (*Job, JobStatus, error)
 	DeleteJob(ctx context.Context, jobID string) error
 	RunCleanup(ctx context.Context) (int, error)
+	// FailInterrupted marks all running jobs as failed. Call it only before any worker claims jobs.
+	FailInterrupted(ctx context.Context) (int, error)
 	CleanupEnabled() bool
 	CreateLog(ctx context.Context, jobID string) (io.WriteCloser, error)
 	GetJobLogs(ctx context.Context, jobID string) ([]byte, error)
@@ -183,6 +185,22 @@ func (q *JobQueue) cleanupStatus(ctx context.Context, status JobStatus, retentio
 	}
 
 	return cleaned, nil
+}
+
+// msgInterrupted is stored on jobs that were running when yafe stopped without finishing them.
+const msgInterrupted = "interrupted: yafe stopped while the job was running"
+
+func (q *JobQueue) FailInterrupted(ctx context.Context) (int, error) {
+	jobs, err := q.store.List(ctx, JobStatusRunning)
+	if err != nil {
+		return 0, err
+	}
+	for _, job := range jobs {
+		if err := q.MarkFailed(ctx, job, 1, msgInterrupted); err != nil {
+			return 0, fmt.Errorf("failing interrupted job %s: %w", job.ID, err)
+		}
+	}
+	return len(jobs), nil
 }
 
 // CleanupEnabled returns true if cleanup is configured.

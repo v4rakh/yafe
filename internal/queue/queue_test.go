@@ -678,3 +678,25 @@ func TestFileQueue_DeleteJob_ConcurrentMarkDone(t *testing.T) {
 		}
 	}
 }
+
+func TestFileQueue_FailInterrupted(t *testing.T) {
+	q, reg := setupTestQueue(t)
+	addTestFlow(t, reg, "myflow")
+
+	running, _ := q.Enqueue(t.Context(), "myflow", nil)
+	_, _ = q.Dequeue(t.Context())
+	pending, _ := q.Enqueue(t.Context(), "myflow", nil)
+
+	n, err := q.FailInterrupted(t.Context())
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, n)
+	job, status, err := q.GetJob(t.Context(), running.ID)
+	require.NoError(t, err)
+	assert.Equal(t, JobStatusFailed, status)
+	assert.Equal(t, msgInterrupted, job.Error)
+	assert.NotNil(t, job.EndedAt)
+	_, status, err = q.GetJob(t.Context(), pending.ID)
+	require.NoError(t, err)
+	assert.Equal(t, JobStatusPending, status)
+}

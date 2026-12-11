@@ -48,6 +48,13 @@ func (w *Worker) Run(ctx context.Context) {
 
 	log.Info().Msgf("Worker started, polling every %s", w.config.PollInterval)
 
+	// Running jobs left by a crash or kill would otherwise stay running forever
+	if n, err := w.queue.FailInterrupted(ctx); err != nil {
+		log.Error().Err(err).Msg("Failed to mark interrupted jobs as failed")
+	} else if n > 0 {
+		log.Warn().Int("count", n).Msg("Marked jobs interrupted by the last stop as failed")
+	}
+
 	if w.queue.CleanupEnabled() {
 		w.wg.Add(1)
 		go func() {
