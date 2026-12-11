@@ -414,6 +414,25 @@ func TestFileQueue_DeleteJob(t *testing.T) {
 		assert.ErrorIs(t, err, ErrJobNotFound)
 	})
 
+	t.Run("deletes job whose file name does not match created_at", func(t *testing.T) {
+		q, reg := setupTestQueue(t)
+		addTestFlow(t, reg, "myflow")
+
+		job, _ := q.Enqueue(t.Context(), "myflow", nil)
+		pendingDir := filepath.Join(q.store.(*FileStore).baseDir, JobStatusPending.String())
+		entries, err := os.ReadDir(pendingDir)
+		require.NoError(t, err)
+		require.Len(t, entries, 1)
+		require.NoError(t, os.Rename(
+			filepath.Join(pendingDir, entries[0].Name()),
+			filepath.Join(pendingDir, "1-"+job.ID+".json"),
+		))
+
+		require.NoError(t, q.DeleteJob(t.Context(), job.ID))
+		_, _, err = q.GetJob(t.Context(), job.ID)
+		assert.ErrorIs(t, err, ErrJobNotFound)
+	})
+
 	t.Run("returns error for nonexistent job", func(t *testing.T) {
 		q, _ := setupTestQueue(t)
 

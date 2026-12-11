@@ -175,42 +175,55 @@ func (s *FileStore) List(ctx context.Context, status JobStatus) ([]*Job, error) 
 
 func (s *FileStore) Get(ctx context.Context, jobID string) (*Job, JobStatus, error) {
 	for _, status := range JobStatusValues() {
-		dir := filepath.Join(s.baseDir, status.String())
-		entries, err := os.ReadDir(dir)
+		name, err := s.findJobFile(status, jobID)
 		if err != nil {
 			continue
 		}
-		for _, entry := range entries {
-			// Extract job ID from filename format: <timestamp>-<jobID>.json
-			name := entry.Name()
-			if !strings.HasSuffix(name, ".json") {
+		job, err := s.readJob(status, name)
+		if err != nil {
+			// File may have been moved to another status directory
+			// between ReadDir and readJob - continue searching
+			if errors.Is(err, fs.ErrNotExist) {
 				continue
 			}
-			// Find the ID portion after the timestamp prefix
-			dashIdx := strings.Index(name, "-")
-			if dashIdx == -1 {
-				continue
-			}
-			fileJobID := strings.TrimSuffix(name[dashIdx+1:], ".json")
-			if fileJobID == jobID {
-				job, err := s.readJob(status, entry.Name())
-				if err != nil {
-					// File may have been moved to another status directory
-					// between ReadDir and readJob - continue searching
-					if errors.Is(err, fs.ErrNotExist) {
-						continue
-					}
-					return nil, "", err
-				}
-				return job, status, nil
-			}
+			return nil, "", err
 		}
+		return job, status, nil
 	}
 	return nil, "", ErrJobNotFound
 }
 
+// findJobFile returns the name of jobID's file under status.
+func (s *FileStore) findJobFile(status JobStatus, jobID string) (string, error) {
+	entries, err := os.ReadDir(filepath.Join(s.baseDir, status.String()))
+	if err != nil {
+		return "", fmt.Errorf("reading %s directory: %w", status, err)
+	}
+	for _, entry := range entries {
+		// Extract job ID from filename format: <timestamp>-<jobID>.json
+		name := entry.Name()
+		if !strings.HasSuffix(name, ".json") {
+			continue
+		}
+		// Find the ID portion after the timestamp prefix
+		dashIdx := strings.Index(name, "-")
+		if dashIdx == -1 {
+			continue
+		}
+		if strings.TrimSuffix(name[dashIdx+1:], ".json") == jobID {
+			return name, nil
+		}
+	}
+	return "", ErrJobNotFound
+}
+
 func (s *FileStore) Delete(ctx context.Context, job *Job, status JobStatus) error {
-	path := filepath.Join(s.baseDir, status.String(), s.jobFilename(job))
+	// Use the name on disk: it need not match the job's CreatedAt
+	name, err := s.findJobFile(status, job.ID)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(s.baseDir, status.String(), name)
 	if err := os.Remove(path); err != nil {
 		return fmt.Errorf("deleting job file: %w", err)
 	}
