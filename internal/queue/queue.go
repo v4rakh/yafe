@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -48,7 +49,7 @@ type Queue interface {
 	DeleteJob(jobID string) error
 	RunCleanup() (int, error)
 	CleanupEnabled() bool
-	LogFile(jobID string) string
+	CreateLog(jobID string) (io.WriteCloser, error)
 	GetJobLogs(jobID string) ([]byte, error)
 }
 
@@ -465,6 +466,12 @@ func (q *FileQueue) CleanupEnabled() bool {
 // LogFile returns the path to a job's log file.
 func (q *FileQueue) LogFile(jobID string) string {
 	return filepath.Join(q.baseDir, logsDirName, jobID+".log")
+}
+
+// CreateLog creates or truncates a job's log file.
+func (q *FileQueue) CreateLog(jobID string) (io.WriteCloser, error) {
+	//gosec:disable G304 -- Path is constructed from trusted base directory
+	return os.Create(q.LogFile(jobID))
 }
 
 // GetJobLogs returns the contents of a job's log file.

@@ -3,7 +3,6 @@ package queue
 import (
 	"context"
 	"fmt"
-	"os"
 	"sync"
 	"time"
 
@@ -148,10 +147,7 @@ func (w *Worker) processNext(ctx context.Context) (bool, error) {
 		return true, w.queue.MarkFailed(job, 1, err.Error())
 	}
 
-	// Create log file for job output
-	logPath := w.queue.LogFile(job.ID)
-	//gosec:disable G304 -- Path is constructed from trusted queue directory
-	logFile, err := os.Create(logPath)
+	logFile, err := w.queue.CreateLog(job.ID)
 	if err != nil {
 		log.Error().Err(err).Str("job_id", job.ID).Msg("Failed to create log file")
 		return true, w.queue.MarkFailed(job, 1, fmt.Sprintf("creating log file: %v", err))
