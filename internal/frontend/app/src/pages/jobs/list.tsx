@@ -49,7 +49,7 @@ export function JobList() {
 					showSizeChanger: true,
 					showTotal: (total) => t('common.totalItems', { total })
 				}}>
-				<Table.Column dataIndex="id" title={t('jobs.id')} />
+				<Table.Column dataIndex="id" title={t('jobs.id')} responsive={['sm', 'md', 'lg', 'xl', 'xxl']} />
 				<Table.Column
 					dataIndex="flow"
 					title={t('jobs.flow')}
@@ -62,20 +62,24 @@ export function JobList() {
 				<Table.Column
 					dataIndex="created_at"
 					title={t('common.created')}
+					responsive={['md', 'lg', 'xl', 'xxl']}
 					render={(value: string) => new Date(value).toLocaleString()}
 				/>
 				<Table.Column
 					dataIndex="started_at"
 					title={t('jobs.started')}
+					responsive={['lg', 'xl', 'xxl']}
 					render={(value: string | null) => (value ? new Date(value).toLocaleString() : t('common.noData'))}
 				/>
 				<Table.Column
 					dataIndex="ended_at"
 					title={t('jobs.ended')}
+					responsive={['lg', 'xl', 'xxl']}
 					render={(value: string | null) => (value ? new Date(value).toLocaleString() : t('common.noData'))}
 				/>
 				<Table.Column
 					title={t('common.actions')}
+					align="right"
 					render={(_, record: Job) => (
 						<Space>
 							<ShowButton hideText size="small" type="link" recordItemId={record.id} />

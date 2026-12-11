@@ -73,14 +73,20 @@ export function ScheduleList() {
 				<Table.Column
 					dataIndex="flow"
 					title={t('jobs.flow')}
+					responsive={['sm', 'md', 'lg', 'xl', 'xxl']}
 					render={(flowName: string) => <FlowLink flowName={flowName} />}
 				/>
 				<Table.Column
 					dataIndex="type"
 					title={t('common.type')}
+					responsive={['md', 'lg', 'xl', 'xxl']}
 					render={(value: string) => <Tag>{value}</Tag>}
 				/>
-				<Table.Column dataIndex="expression" title={t('schedules.expression')} />
+				<Table.Column
+					dataIndex="expression"
+					title={t('schedules.expression')}
+					responsive={['md', 'lg', 'xl', 'xxl']}
+				/>
 				<Table.Column
 					dataIndex="enabled"
 					title={t('common.enabled')}
@@ -96,15 +102,18 @@ export function ScheduleList() {
 				<Table.Column
 					dataIndex="next_run_at"
 					title={t('schedules.nextRun')}
+					responsive={['lg', 'xl', 'xxl']}
 					render={(value: string | null) => (value ? new Date(value).toLocaleString() : t('common.noData'))}
 				/>
 				<Table.Column
 					dataIndex="last_run_at"
 					title={t('schedules.lastRun')}
+					responsive={['lg', 'xl', 'xxl']}
 					render={(value: string | null) => (value ? new Date(value).toLocaleString() : t('common.noData'))}
 				/>
 				<Table.Column
 					title={t('common.actions')}
+					align="right"
 					render={(_, record: ScheduleResponse) => (
 						<Space>
 							<ShowButton hideText size="small" type="link" recordItemId={record.name} />

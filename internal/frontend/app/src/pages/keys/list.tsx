@@ -23,6 +23,7 @@ export function KeyList() {
 				<Table.Column
 					dataIndex="roles"
 					title={t('keys.roles')}
+					responsive={['sm', 'md', 'lg', 'xl', 'xxl']}
 					render={(roles: string[]) =>
 						roles.map((role) => (
 							<Tooltip key={role} title={t(roleDescriptionKey(role))}>
@@ -34,16 +35,19 @@ export function KeyList() {
 				<Table.Column
 					dataIndex="created_by"
 					title={t('keys.createdBy')}
+					responsive={['lg', 'xl', 'xxl']}
 					render={(value: string) => value || t('common.noData')}
 				/>
 				<Table.Column
 					dataIndex="created_at"
 					title={t('common.created')}
+					responsive={['lg', 'xl', 'xxl']}
 					render={(value: string) => new Date(value).toLocaleString()}
 				/>
 				<Table.Column
 					dataIndex="expires_at"
 					title={t('keys.expiresAt')}
+					responsive={['md', 'lg', 'xl', 'xxl']}
 					render={(value?: string) => {
 						if (!value) {
 							return t('keys.never');
@@ -58,6 +62,7 @@ export function KeyList() {
 				/>
 				<Table.Column
 					title={t('common.actions')}
+					align="right"
 					render={(_, record: APIKey) => (
 						<Space>
 							<EditButton hideText size="small" type="link" recordItemId={record.id} />

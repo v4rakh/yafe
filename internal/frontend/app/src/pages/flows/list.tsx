@@ -43,6 +43,7 @@ export function FlowList() {
 				<Table.Column dataIndex="name" title={t('common.name')} />
 				<Table.Column
 					title={t('common.actions')}
+					align="right"
 					render={(_, record: Flow) => (
 						<Space>
 							{canRunJobs?.can && (
