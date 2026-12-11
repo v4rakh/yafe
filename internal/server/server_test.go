@@ -42,8 +42,9 @@ func setupTestServer(t *testing.T) *Server {
 	reg, err := registry.NewFileFlowRegistry(flowsDir)
 	require.NoError(t, err)
 
-	q, err := queue.NewFileQueue(queueDir, reg, queue.CleanupConfig{})
+	jobStore, err := queue.NewFileStore(queueDir)
 	require.NoError(t, err)
+	q := queue.New(jobStore, reg, queue.CleanupConfig{})
 
 	srv := New(q, reg, nil, Config{
 		SocketPath: filepath.Join(tmpDir, "yafe.sock"),
@@ -65,8 +66,9 @@ func setupTestServerWithAuth(t *testing.T) (*Server, *testAuthenticator) {
 	reg, err := registry.NewFileFlowRegistry(flowsDir)
 	require.NoError(t, err)
 
-	q, err := queue.NewFileQueue(queueDir, reg, queue.CleanupConfig{})
+	jobStore, err := queue.NewFileStore(queueDir)
 	require.NoError(t, err)
+	q := queue.New(jobStore, reg, queue.CleanupConfig{})
 
 	authenticator := &testAuthenticator{
 		users: map[string]*auth.User{
@@ -711,7 +713,7 @@ func assertJSONError(t *testing.T, rec *httptest.ResponseRecorder, expectedMsg s
 // testEnvironment holds the full test setup for end-to-end tests.
 type testEnvironment struct {
 	server   *Server
-	queue    *queue.FileQueue
+	queue    *queue.JobQueue
 	registry *registry.FileFlowRegistry
 	engine   *engine.Engine
 	worker   *queue.Worker
@@ -730,8 +732,9 @@ func setupE2EEnvironment(t *testing.T) *testEnvironment {
 	reg, err := registry.NewFileFlowRegistry(flowsDir)
 	require.NoError(t, err)
 
-	q, err := queue.NewFileQueue(queueDir, reg, queue.CleanupConfig{})
+	jobStore, err := queue.NewFileStore(queueDir)
 	require.NoError(t, err)
+	q := queue.New(jobStore, reg, queue.CleanupConfig{})
 
 	e := engine.NewEngine()
 

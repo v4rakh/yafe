@@ -1,0 +1,320 @@
+package queue
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/rs/zerolog/log"
+)
+
+// JobStore persists jobs and their logs.
+type JobStore interface {
+	// Create stores a new pending job.
+	Create(job *Job) error
+	// Claim moves the oldest pending job to running and sets its StartedAt.
+	// It returns nil if no job is pending. Concurrent callers never claim the same job.
+	Claim() (*Job, error)
+	// Move stores job under status to, removing it from status from.
+	Move(job *Job, from, to JobStatus) error
+	List(status JobStatus) ([]*Job, error)
+	Get(jobID string) (*Job, JobStatus, error)
+	// Delete removes job, stored under status, and its log.
+	Delete(job *Job, status JobStatus) error
+	CreateLog(jobID string) (io.WriteCloser, error)
+	ReadLog(jobID string) ([]byte, error)
+}
+
+// FileStore is a file-based implementation of JobStore.
+// A job's status is the directory its file is in.
+type FileStore struct {
+	baseDir string
+}
+
+const logsDirName = "logs"
+
+// NewFileStore creates a new file-based job store.
+func NewFileStore(baseDir string) (*FileStore, error) {
+	// Create queue subdirectories
+	for _, status := range JobStatusValues() {
+		dir := filepath.Join(baseDir, status.String())
+		if err := os.MkdirAll(dir, 0750); err != nil {
+			return nil, fmt.Errorf("creating queue directory %s: %w", dir, err)
+		}
+	}
+
+	// Create logs directory
+	logsDir := filepath.Join(baseDir, logsDirName)
+	if err := os.MkdirAll(logsDir, 0750); err != nil {
+		return nil, fmt.Errorf("creating logs directory %s: %w", logsDir, err)
+	}
+
+	return &FileStore{baseDir: baseDir}, nil
+}
+
+func (s *FileStore) Create(job *Job) error {
+	return s.writeJob(JobStatusPending, job)
+}
+
+func (s *FileStore) Claim() (*Job, error) {
+	pendingDir := filepath.Join(s.baseDir, JobStatusPending.String())
+	entries, err := os.ReadDir(pendingDir)
+	if err != nil {
+		return nil, fmt.Errorf("reading pending directory: %w", err)
+	}
+
+	if len(entries) == 0 {
+		return nil, nil //nolint:nilnil
+	}
+
+	// Sort by filename (timestamp prefix ensures FIFO)
+	sort.Slice(entries, func(i, j int) bool {
+		return entries[i].Name() < entries[j].Name()
+	})
+
+	// Try to claim a job with file locking
+	for _, entry := range entries {
+		filename := entry.Name()
+		if !strings.HasSuffix(filename, ".json") {
+			continue
+		}
+
+		job, claimed, err := s.tryClaimJob(filename)
+		if err != nil {
+			return nil, err
+		}
+		if claimed {
+			return job, nil
+		}
+		// Job was claimed by another worker, try next
+	}
+
+	return nil, nil //nolint:nilnil
+}
+
+func (s *FileStore) tryClaimJob(filename string) (*Job, bool, error) {
+	pendingPath := filepath.Join(s.baseDir, JobStatusPending.String(), filename)
+
+	// Open file for locking
+	//gosec:disable G304 -- Explicitly allowed to use base location
+	f, err := os.Open(pendingPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			// Already claimed by another worker
+			return nil, false, nil
+		}
+		return nil, false, fmt.Errorf("opening job file: %w", err)
+	}
+	defer f.Close() //nolint:errcheck
+
+	// Try to acquire exclusive lock (non-blocking)
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil { //nolint:gosec
+		// Another worker has the lock
+		return nil, false, nil
+	}
+	defer syscall.Flock(int(f.Fd()), syscall.LOCK_UN) //nolint:errcheck,gosec
+
+	// Double-check file still exists (race condition protection)
+	if _, err := os.Stat(pendingPath); os.IsNotExist(err) {
+		return nil, false, nil
+	}
+
+	job, err := s.readJob(JobStatusPending, filename)
+	if err != nil {
+		return nil, false, err
+	}
+
+	// Move to running
+	now := time.Now().UTC()
+	job.StartedAt = &now
+	if err := s.Move(job, JobStatusPending, JobStatusRunning); err != nil {
+		return nil, false, err
+	}
+
+	return job, true, nil
+}
+
+func (s *FileStore) List(status JobStatus) ([]*Job, error) {
+	dir := filepath.Join(s.baseDir, status.String())
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("reading %s directory: %w", status, err)
+	}
+
+	var jobs []*Job
+	for _, entry := range entries {
+		if !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		job, err := s.readJob(status, entry.Name())
+		if err != nil {
+			continue // Skip malformed jobs
+		}
+		jobs = append(jobs, job)
+	}
+
+	// Sort by created_at ascending
+	sort.Slice(jobs, func(i, j int) bool {
+		return jobs[i].CreatedAt.Before(jobs[j].CreatedAt)
+	})
+
+	return jobs, nil
+}
+
+func (s *FileStore) Get(jobID string) (*Job, JobStatus, error) {
+	for _, status := range JobStatusValues() {
+		dir := filepath.Join(s.baseDir, status.String())
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			// Extract job ID from filename format: <timestamp>-<jobID>.json
+			name := entry.Name()
+			if !strings.HasSuffix(name, ".json") {
+				continue
+			}
+			// Find the ID portion after the timestamp prefix
+			dashIdx := strings.Index(name, "-")
+			if dashIdx == -1 {
+				continue
+			}
+			fileJobID := strings.TrimSuffix(name[dashIdx+1:], ".json")
+			if fileJobID == jobID {
+				job, err := s.readJob(status, entry.Name())
+				if err != nil {
+					// File may have been moved to another status directory
+					// between ReadDir and readJob - continue searching
+					if os.IsNotExist(err) {
+						continue
+					}
+					return nil, "", err
+				}
+				return job, status, nil
+			}
+		}
+	}
+	return nil, "", ErrJobNotFound
+}
+
+func (s *FileStore) Delete(job *Job, status JobStatus) error {
+	path := filepath.Join(s.baseDir, status.String(), s.jobFilename(job))
+	if err := os.Remove(path); err != nil {
+		return fmt.Errorf("deleting job file: %w", err)
+	}
+	// Also remove log file
+	if err := os.Remove(s.LogFile(job.ID)); err != nil && !os.IsNotExist(err) {
+		log.Warn().Err(err).Str("job_id", job.ID).Msg("Failed to remove job log file")
+	}
+	return nil
+}
+
+func (s *FileStore) jobFilename(job *Job) string {
+	return fmt.Sprintf("%d-%s.json", job.CreatedAt.UnixNano(), job.ID)
+}
+
+func (s *FileStore) writeJob(status JobStatus, job *Job) error {
+	data, err := json.MarshalIndent(job, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshaling job: %w", err)
+	}
+
+	filename := s.jobFilename(job)
+	targetPath := filepath.Join(s.baseDir, status.String(), filename)
+
+	// Write to temp file first, then atomic rename
+	tmpPath := targetPath + ".tmp"
+	if err := os.WriteFile(tmpPath, data, 0600); err != nil {
+		return fmt.Errorf("writing job file: %w", err)
+	}
+
+	if err := os.Rename(tmpPath, targetPath); err != nil {
+		if removeErr := os.Remove(tmpPath); removeErr != nil && !os.IsNotExist(removeErr) {
+			log.Warn().Err(removeErr).Str("path", tmpPath).Msg("Failed to clean up temp file")
+		}
+		return fmt.Errorf("renaming job file: %w", err)
+	}
+
+	return nil
+}
+
+func (s *FileStore) readJob(status JobStatus, filename string) (*Job, error) {
+	path := filepath.Join(s.baseDir, status.String(), filename)
+	//gosec:disable G304 -- Explicitly allowed to use base location
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("reading job file: %w", err)
+	}
+
+	var job Job
+	if err := json.Unmarshal(data, &job); err != nil {
+		return nil, fmt.Errorf("unmarshaling job: %w", err)
+	}
+
+	return &job, nil
+}
+
+func (s *FileStore) Move(job *Job, from, to JobStatus) error {
+	// Write updated job to new location first
+	data, err := json.MarshalIndent(job, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshaling job: %w", err)
+	}
+
+	filename := s.jobFilename(job)
+	fromPath := filepath.Join(s.baseDir, from.String(), filename)
+	toPath := filepath.Join(s.baseDir, to.String(), filename)
+	tmpPath := toPath + ".tmp"
+
+	if err := os.WriteFile(tmpPath, data, 0600); err != nil {
+		return fmt.Errorf("writing job file: %w", err)
+	}
+
+	if err := os.Rename(tmpPath, toPath); err != nil {
+		if removeErr := os.Remove(tmpPath); removeErr != nil && !os.IsNotExist(removeErr) {
+			log.Warn().Err(removeErr).Str("path", tmpPath).Msg("Failed to clean up temp file")
+		}
+		return fmt.Errorf("moving job to %s: %w", to, err)
+	}
+
+	// Remove from old location
+	if err := os.Remove(fromPath); err != nil && !os.IsNotExist(err) {
+		log.Warn().Err(err).Str("path", fromPath).Msg("Failed to remove old job file")
+	}
+
+	return nil
+}
+
+// LogFile returns the path to a job's log file.
+func (s *FileStore) LogFile(jobID string) string {
+	return filepath.Join(s.baseDir, logsDirName, jobID+".log")
+}
+
+// CreateLog creates or truncates a job's log file.
+func (s *FileStore) CreateLog(jobID string) (io.WriteCloser, error) {
+	//gosec:disable G304 -- Path is constructed from trusted base directory
+	return os.Create(s.LogFile(jobID))
+}
+
+// ReadLog returns the contents of a job's log file.
+func (s *FileStore) ReadLog(jobID string) ([]byte, error) {
+	logPath := s.LogFile(jobID)
+	//gosec:disable G304 -- Path is constructed from trusted base directory
+	data, err := os.ReadFile(logPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, ErrJobNotFound
+		}
+		return nil, fmt.Errorf("reading log file: %w", err)
+	}
+	return data, nil
+}

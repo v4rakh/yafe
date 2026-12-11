@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func setupTestQueue(t *testing.T) (*FileQueue, *registry.FileFlowRegistry) {
+func setupTestQueue(t *testing.T) (*JobQueue, *registry.FileFlowRegistry) {
 	t.Helper()
 	tmpDir := t.TempDir()
 
@@ -21,13 +21,14 @@ func setupTestQueue(t *testing.T) (*FileQueue, *registry.FileFlowRegistry) {
 	reg, err := registry.NewFileFlowRegistry(flowsDir)
 	require.NoError(t, err)
 
-	q, err := NewFileQueue(queueDir, reg, CleanupConfig{})
+	store, err := NewFileStore(queueDir)
 	require.NoError(t, err)
+	q := New(store, reg, CleanupConfig{})
 
 	return q, reg
 }
 
-func setupTestQueueWithCleanup(t *testing.T, cleanup CleanupConfig) (*FileQueue, *registry.FileFlowRegistry) {
+func setupTestQueueWithCleanup(t *testing.T, cleanup CleanupConfig) (*JobQueue, *registry.FileFlowRegistry) {
 	t.Helper()
 	tmpDir := t.TempDir()
 
@@ -37,8 +38,9 @@ func setupTestQueueWithCleanup(t *testing.T, cleanup CleanupConfig) (*FileQueue,
 	reg, err := registry.NewFileFlowRegistry(flowsDir)
 	require.NoError(t, err)
 
-	q, err := NewFileQueue(queueDir, reg, cleanup)
+	store, err := NewFileStore(queueDir)
 	require.NoError(t, err)
+	q := New(store, reg, cleanup)
 
 	return q, reg
 }
@@ -49,19 +51,14 @@ func addTestFlow(t *testing.T, reg *registry.FileFlowRegistry, name string) {
 	require.NoError(t, reg.Add(name, content))
 }
 
-func TestNewFileQueue(t *testing.T) {
+func TestNewFileStore(t *testing.T) {
 	t.Run("creates queue directories", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		queueDir := filepath.Join(tmpDir, "queue")
-		flowsDir := filepath.Join(tmpDir, "flows")
-
-		reg, err := registry.NewFileFlowRegistry(flowsDir)
-		require.NoError(t, err)
-
-		q, err := NewFileQueue(queueDir, reg, CleanupConfig{})
+		store, err := NewFileStore(queueDir)
 
 		require.NoError(t, err)
-		assert.NotNil(t, q)
+		assert.NotNil(t, store)
 
 		// Verify status directories exist
 		for _, status := range JobStatusValues() {
@@ -533,7 +530,7 @@ func TestFileQueue_LogFile(t *testing.T) {
 	t.Run("returns correct log file path", func(t *testing.T) {
 		q, _ := setupTestQueue(t)
 
-		logPath := q.LogFile("abc123")
+		logPath := logFile(q, "abc123")
 
 		assert.Contains(t, logPath, "logs")
 		assert.Contains(t, logPath, "abc123.log")
@@ -548,7 +545,7 @@ func TestFileQueue_GetJobLogs(t *testing.T) {
 		job, _ := q.Enqueue("myflow", nil)
 
 		// Write some log content
-		logPath := q.LogFile(job.ID)
+		logPath := logFile(q, job.ID)
 		require.NoError(t, writeTestFile(logPath, "test log output\n"))
 
 		logs, err := q.GetJobLogs(job.ID)
@@ -575,7 +572,7 @@ func TestFileQueue_DeleteJob_RemovesLogs(t *testing.T) {
 		job, _ := q.Enqueue("myflow", nil)
 
 		// Write a log file
-		logPath := q.LogFile(job.ID)
+		logPath := logFile(q, job.ID)
 		require.NoError(t, writeTestFile(logPath, "test log"))
 		assert.FileExists(t, logPath)
 
@@ -599,7 +596,7 @@ func TestFileQueue_Cleanup_RemovesLogs(t *testing.T) {
 		_ = q.MarkDone(job, 0)
 
 		// Write a log file
-		logPath := q.LogFile(job.ID)
+		logPath := logFile(q, job.ID)
 		require.NoError(t, writeTestFile(logPath, "test log"))
 		assert.FileExists(t, logPath)
 
@@ -617,4 +614,8 @@ func TestFileQueue_Cleanup_RemovesLogs(t *testing.T) {
 
 func writeTestFile(path, content string) error {
 	return os.WriteFile(path, []byte(content), 0644)
+}
+
+func logFile(q *JobQueue, jobID string) string {
+	return q.store.(*FileStore).LogFile(jobID)
 }

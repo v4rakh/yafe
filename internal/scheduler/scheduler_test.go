@@ -28,8 +28,9 @@ func setupTestScheduler(t *testing.T) (*Scheduler, *FileStore, *registry.FileFlo
 	err = reg.Add("test-flow", []byte("runs-on: host\nsteps:\n  - cmd: echo test\n    kind: shell"))
 	require.NoError(t, err)
 
-	q, err := queue.NewFileQueue(queueDir, reg, queue.CleanupConfig{})
+	jobStore, err := queue.NewFileStore(queueDir)
 	require.NoError(t, err)
+	q := queue.New(jobStore, reg, queue.CleanupConfig{})
 
 	store, err := NewFileStore(schedulesDir)
 	require.NoError(t, err)
@@ -615,8 +616,9 @@ func TestScheduler_PersistenceAcrossRestart(t *testing.T) {
 	err = reg.Add("test-flow", []byte("runs-on: host\nsteps:\n  - cmd: echo test\n    kind: shell"))
 	require.NoError(t, err)
 
-	q, err := queue.NewFileQueue(queueDir, reg, queue.CleanupConfig{})
+	jobStore, err := queue.NewFileStore(queueDir)
 	require.NoError(t, err)
+	q := queue.New(jobStore, reg, queue.CleanupConfig{})
 
 	// Create first scheduler instance
 	store1, err := NewFileStore(schedulesDir)

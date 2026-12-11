@@ -631,10 +631,11 @@ var serveCmd = &cli.Command{
 			DoneRetention:   cleanupDone,
 			FailedRetention: cleanupFailed,
 		}
-		q, err := queue.NewFileQueue(queueDir, reg, cleanupConfig)
+		jobStore, err := queue.NewFileStore(queueDir)
 		if err != nil {
 			return cli.Exit(fmt.Errorf("failed to initialize queue: %w", err), 1)
 		}
+		q := queue.New(jobStore, reg, cleanupConfig)
 
 		// Initialize scheduler
 		schedStore, err := scheduler.NewFileStore(schedulesDir)
