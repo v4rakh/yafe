@@ -11,12 +11,11 @@ import (
 	"net/http"
 	"net/url"
 	"time"
-
-	"git.myservermanager.com/varakh/yafe/internal/auth"
 )
 
 const (
 	defaultTimeout = 30 * time.Second
+	headerAPIKey   = "X-Api-Key" //nolint:gosec
 )
 
 // Job represents a job in the queue.
@@ -55,44 +54,52 @@ type Client struct {
 	apiKey     string
 }
 
-// NewUnixSocketClient creates a client that connects via Unix socket.
-func NewUnixSocketClient(socketPath, apiKey string) *Client {
-	return &Client{
-		httpClient: &http.Client{
-			Transport: &http.Transport{
-				DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-					var d net.Dialer
-					return d.DialContext(ctx, "unix", socketPath)
-				},
-			},
-			Timeout: defaultTimeout,
-		},
-		baseURL: "http://localhost", // Host is ignored for Unix socket
-		apiKey:  apiKey,
+// Option configures a Client.
+type Option func(*Client)
+
+// WithTimeout sets the timeout of each request. Zero disables it.
+func WithTimeout(d time.Duration) Option {
+	return func(c *Client) {
+		c.httpClient.Timeout = d
 	}
 }
 
-// NewHTTPClient creates a client that connects via HTTP.
-func NewHTTPClient(baseURL, apiKey string) *Client {
-	return &Client{
-		httpClient: &http.Client{
-			Timeout: defaultTimeout,
+// NewUnixSocketClient creates a client that connects via Unix socket.
+func NewUnixSocketClient(socketPath, apiKey string, opts ...Option) *Client {
+	transport := &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "unix", socketPath)
 		},
-		baseURL: baseURL,
-		apiKey:  apiKey,
 	}
+	// Host is ignored for Unix socket
+	return newClient(&http.Client{Transport: transport}, "http://localhost", apiKey, opts)
+}
+
+// NewHTTPClient creates a client that connects via HTTP.
+func NewHTTPClient(baseURL, apiKey string, opts ...Option) *Client {
+	return newClient(&http.Client{}, baseURL, apiKey, opts)
+}
+
+func newClient(httpClient *http.Client, baseURL, apiKey string, opts []Option) *Client {
+	httpClient.Timeout = defaultTimeout
+	c := &Client{httpClient: httpClient, baseURL: baseURL, apiKey: apiKey}
+	for _, opt := range opts {
+		opt(c)
+	}
+	return c
 }
 
 // do execute the request with API key header if set.
 func (c *Client) do(req *http.Request) (*http.Response, error) {
 	if c.apiKey != "" {
-		req.Header.Set(auth.HeaderAPIKey, c.apiKey)
+		req.Header.Set(headerAPIKey, c.apiKey)
 	}
 	return c.httpClient.Do(req) //nolint:gosec
 }
 
 // ListJobs returns jobs filtered by status.
-func (c *Client) ListJobs(statuses []string) ([]*JobWithStatus, error) {
+func (c *Client) ListJobs(ctx context.Context, statuses []string) ([]*JobWithStatus, error) {
 	u, err := url.Parse(c.baseURL + "/api/v1/jobs")
 	if err != nil {
 		return nil, err
@@ -106,7 +113,7 @@ func (c *Client) ListJobs(statuses []string) ([]*JobWithStatus, error) {
 		u.RawQuery = q.Encode()
 	}
 
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, u.String(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -130,8 +137,8 @@ func (c *Client) ListJobs(statuses []string) ([]*JobWithStatus, error) {
 }
 
 // GetJob retrieves a job by ID.
-func (c *Client) GetJob(id string) (*JobWithStatus, error) {
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, c.baseURL+"/api/v1/jobs/"+url.PathEscape(id), nil)
+func (c *Client) GetJob(ctx context.Context, id string) (*JobWithStatus, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/api/v1/jobs/"+url.PathEscape(id), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -155,8 +162,8 @@ func (c *Client) GetJob(id string) (*JobWithStatus, error) {
 }
 
 // GetJobLogs retrieves a job's logs by ID.
-func (c *Client) GetJobLogs(id string) (string, error) {
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, c.baseURL+"/api/v1/jobs/"+url.PathEscape(id)+"/logs", nil)
+func (c *Client) GetJobLogs(ctx context.Context, id string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/api/v1/jobs/"+url.PathEscape(id)+"/logs", nil)
 	if err != nil {
 		return "", err
 	}
@@ -180,7 +187,7 @@ func (c *Client) GetJobLogs(id string) (string, error) {
 }
 
 // EnqueueJob creates a new job for the given flow.
-func (c *Client) EnqueueJob(flow string, inputs map[string]string) (string, error) {
+func (c *Client) EnqueueJob(ctx context.Context, flow string, inputs map[string]string) (string, error) {
 	body := map[string]any{
 		"flow":   flow,
 		"inputs": inputs,
@@ -191,7 +198,7 @@ func (c *Client) EnqueueJob(flow string, inputs map[string]string) (string, erro
 		return "", fmt.Errorf("encoding request: %w", err)
 	}
 
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, c.baseURL+"/api/v1/jobs", bytes.NewReader(data))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v1/jobs", bytes.NewReader(data))
 	if err != nil {
 		return "", err
 	}
@@ -218,8 +225,8 @@ func (c *Client) EnqueueJob(flow string, inputs map[string]string) (string, erro
 }
 
 // DeleteJob removes a job from the queue.
-func (c *Client) DeleteJob(id string) error {
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodDelete, c.baseURL+"/api/v1/jobs/"+url.PathEscape(id), nil)
+func (c *Client) DeleteJob(ctx context.Context, id string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, c.baseURL+"/api/v1/jobs/"+url.PathEscape(id), nil)
 	if err != nil {
 		return err
 	}
@@ -238,8 +245,8 @@ func (c *Client) DeleteJob(id string) error {
 }
 
 // ListFlows returns all flow names.
-func (c *Client) ListFlows() ([]string, error) {
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, c.baseURL+"/api/v1/flows", nil)
+func (c *Client) ListFlows(ctx context.Context) ([]string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/api/v1/flows", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -263,8 +270,8 @@ func (c *Client) ListFlows() ([]string, error) {
 }
 
 // GetFlow retrieves a flow by name.
-func (c *Client) GetFlow(name string) (*FlowResponse, error) {
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, c.baseURL+"/api/v1/flows/"+url.PathEscape(name), nil)
+func (c *Client) GetFlow(ctx context.Context, name string) (*FlowResponse, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/api/v1/flows/"+url.PathEscape(name), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -288,7 +295,7 @@ func (c *Client) GetFlow(name string) (*FlowResponse, error) {
 }
 
 // AddFlow creates or updates a flow.
-func (c *Client) AddFlow(name string, content []byte) error {
+func (c *Client) AddFlow(ctx context.Context, name string, content []byte) error {
 	body := map[string]string{
 		"content": string(content),
 	}
@@ -298,7 +305,7 @@ func (c *Client) AddFlow(name string, content []byte) error {
 		return fmt.Errorf("encoding request: %w", err)
 	}
 
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodPut, c.baseURL+"/api/v1/flows/"+url.PathEscape(name), bytes.NewReader(data))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, c.baseURL+"/api/v1/flows/"+url.PathEscape(name), bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
@@ -318,14 +325,14 @@ func (c *Client) AddFlow(name string, content []byte) error {
 }
 
 // RenameFlow renames a flow.
-func (c *Client) RenameFlow(oldName, newName string) error {
+func (c *Client) RenameFlow(ctx context.Context, oldName, newName string) error {
 	reqBody := map[string]string{"new_name": newName}
 	body, err := json.Marshal(reqBody)
 	if err != nil {
 		return err
 	}
 
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, c.baseURL+"/api/v1/flows/"+url.PathEscape(oldName)+"/rename", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v1/flows/"+url.PathEscape(oldName)+"/rename", bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -344,8 +351,8 @@ func (c *Client) RenameFlow(oldName, newName string) error {
 }
 
 // DeleteFlow removes a flow.
-func (c *Client) DeleteFlow(name string) error {
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodDelete, c.baseURL+"/api/v1/flows/"+url.PathEscape(name), nil)
+func (c *Client) DeleteFlow(ctx context.Context, name string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, c.baseURL+"/api/v1/flows/"+url.PathEscape(name), nil)
 	if err != nil {
 		return err
 	}
@@ -416,8 +423,8 @@ type UpdateScheduleRequest struct {
 }
 
 // ListSchedules returns all schedules.
-func (c *Client) ListSchedules() ([]*Schedule, error) {
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, c.baseURL+"/api/v1/schedules", nil)
+func (c *Client) ListSchedules(ctx context.Context) ([]*Schedule, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/api/v1/schedules", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -441,8 +448,8 @@ func (c *Client) ListSchedules() ([]*Schedule, error) {
 }
 
 // GetSchedule retrieves a schedule by name.
-func (c *Client) GetSchedule(name string) (*Schedule, error) {
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, c.baseURL+"/api/v1/schedules/"+url.PathEscape(name), nil)
+func (c *Client) GetSchedule(ctx context.Context, name string) (*Schedule, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/api/v1/schedules/"+url.PathEscape(name), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -466,13 +473,13 @@ func (c *Client) GetSchedule(name string) (*Schedule, error) {
 }
 
 // CreateSchedule creates a new schedule.
-func (c *Client) CreateSchedule(req CreateScheduleRequest) error {
+func (c *Client) CreateSchedule(ctx context.Context, req CreateScheduleRequest) error {
 	data, err := json.Marshal(req)
 	if err != nil {
 		return fmt.Errorf("encoding request: %w", err)
 	}
 
-	httpReq, err := http.NewRequestWithContext(context.Background(), http.MethodPost, c.baseURL+"/api/v1/schedules", bytes.NewReader(data))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v1/schedules", bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
@@ -492,13 +499,13 @@ func (c *Client) CreateSchedule(req CreateScheduleRequest) error {
 }
 
 // UpdateSchedule updates an existing schedule.
-func (c *Client) UpdateSchedule(name string, req UpdateScheduleRequest) error {
+func (c *Client) UpdateSchedule(ctx context.Context, name string, req UpdateScheduleRequest) error {
 	data, err := json.Marshal(req)
 	if err != nil {
 		return fmt.Errorf("encoding request: %w", err)
 	}
 
-	httpReq, err := http.NewRequestWithContext(context.Background(), http.MethodPut, c.baseURL+"/api/v1/schedules/"+url.PathEscape(name), bytes.NewReader(data))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPut, c.baseURL+"/api/v1/schedules/"+url.PathEscape(name), bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
@@ -518,8 +525,8 @@ func (c *Client) UpdateSchedule(name string, req UpdateScheduleRequest) error {
 }
 
 // DeleteSchedule removes a schedule.
-func (c *Client) DeleteSchedule(name string) error {
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodDelete, c.baseURL+"/api/v1/schedules/"+url.PathEscape(name), nil)
+func (c *Client) DeleteSchedule(ctx context.Context, name string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, c.baseURL+"/api/v1/schedules/"+url.PathEscape(name), nil)
 	if err != nil {
 		return err
 	}
@@ -538,8 +545,8 @@ func (c *Client) DeleteSchedule(name string) error {
 }
 
 // EnableSchedule enables a schedule.
-func (c *Client) EnableSchedule(name string) error {
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, c.baseURL+"/api/v1/schedules/"+url.PathEscape(name)+"/enable", nil)
+func (c *Client) EnableSchedule(ctx context.Context, name string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v1/schedules/"+url.PathEscape(name)+"/enable", nil)
 	if err != nil {
 		return err
 	}
@@ -558,8 +565,8 @@ func (c *Client) EnableSchedule(name string) error {
 }
 
 // DisableSchedule disables a schedule.
-func (c *Client) DisableSchedule(name string) error {
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, c.baseURL+"/api/v1/schedules/"+url.PathEscape(name)+"/disable", nil)
+func (c *Client) DisableSchedule(ctx context.Context, name string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v1/schedules/"+url.PathEscape(name)+"/disable", nil)
 	if err != nil {
 		return err
 	}

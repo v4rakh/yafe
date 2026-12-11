@@ -741,7 +741,7 @@ var jobsEnqueueCmd = &cli.Command{
 			inputs[key] = value
 		}
 
-		jobID, err := c.EnqueueJob(flowName, inputs)
+		jobID, err := c.EnqueueJob(ctx, flowName, inputs)
 		if err != nil {
 			return cli.Exit(fmt.Errorf("failed to enqueue job: %w", err), 1)
 		}
@@ -772,7 +772,7 @@ var jobsListCmd = &cli.Command{
 		}
 
 		statuses := cmd.StringSlice(flagStatus)
-		jobs, err := c.ListJobs(statuses)
+		jobs, err := c.ListJobs(ctx, statuses)
 		if err != nil {
 			return cli.Exit(fmt.Errorf("failed to list jobs: %w", err), 1)
 		}
@@ -830,7 +830,7 @@ var jobsGetCmd = &cli.Command{
 		}
 
 		jobID := cmd.Args().First()
-		job, err := c.GetJob(jobID)
+		job, err := c.GetJob(ctx, jobID)
 		if err != nil {
 			return cli.Exit(fmt.Errorf("failed to get job: %w", err), 1)
 		}
@@ -890,7 +890,7 @@ var jobsLogsCmd = &cli.Command{
 		}
 
 		jobID := cmd.Args().First()
-		logs, err := c.GetJobLogs(jobID)
+		logs, err := c.GetJobLogs(ctx, jobID)
 		if err != nil {
 			return cli.Exit(fmt.Errorf("failed to get job logs: %w", err), 1)
 		}
@@ -915,7 +915,7 @@ var jobsDequeueCmd = &cli.Command{
 		}
 
 		jobID := cmd.Args().First()
-		if err := c.DeleteJob(jobID); err != nil {
+		if err := c.DeleteJob(ctx, jobID); err != nil {
 			return cli.Exit(fmt.Errorf("failed to delete job: %w", err), 1)
 		}
 
@@ -939,7 +939,7 @@ var flowsListCmd = &cli.Command{
 			return cli.Exit(err, 1)
 		}
 
-		flows, err := c.ListFlows()
+		flows, err := c.ListFlows(ctx)
 		if err != nil {
 			return cli.Exit(fmt.Errorf("failed to list flows: %w", err), 1)
 		}
@@ -983,7 +983,7 @@ var flowsGetCmd = &cli.Command{
 		}
 
 		flowName := cmd.Args().First()
-		flow, err := c.GetFlow(flowName)
+		flow, err := c.GetFlow(ctx, flowName)
 		if err != nil {
 			return cli.Exit(fmt.Errorf("failed to get flow: %w", err), 1)
 		}
@@ -1017,7 +1017,7 @@ var flowsAddCmd = &cli.Command{
 			return cli.Exit(fmt.Errorf("failed to read flow file: %w", err), 1)
 		}
 
-		if err := c.AddFlow(flowName, content); err != nil {
+		if err := c.AddFlow(ctx, flowName, content); err != nil {
 			return cli.Exit(fmt.Errorf("failed to add flow: %w", err), 1)
 		}
 
@@ -1044,7 +1044,7 @@ var flowsRenameCmd = &cli.Command{
 		oldName := cmd.Args().Get(0)
 		newName := cmd.Args().Get(1)
 
-		if err := c.RenameFlow(oldName, newName); err != nil {
+		if err := c.RenameFlow(ctx, oldName, newName); err != nil {
 			return cli.Exit(fmt.Errorf("failed to rename flow: %w", err), 1)
 		}
 
@@ -1068,7 +1068,7 @@ var flowsRemoveCmd = &cli.Command{
 		}
 
 		flowName := cmd.Args().First()
-		if err := c.DeleteFlow(flowName); err != nil {
+		if err := c.DeleteFlow(ctx, flowName); err != nil {
 			return cli.Exit(fmt.Errorf("failed to delete flow: %w", err), 1)
 		}
 
@@ -1092,7 +1092,7 @@ var schedulesListCmd = &cli.Command{
 			return cli.Exit(err, 1)
 		}
 
-		schedules, err := c.ListSchedules()
+		schedules, err := c.ListSchedules(ctx)
 		if err != nil {
 			return cli.Exit(fmt.Errorf("failed to list schedules: %w", err), 1)
 		}
@@ -1157,7 +1157,7 @@ var schedulesGetCmd = &cli.Command{
 		}
 
 		scheduleName := cmd.Args().First()
-		sched, err := c.GetSchedule(scheduleName)
+		sched, err := c.GetSchedule(ctx, scheduleName)
 		if err != nil {
 			return cli.Exit(fmt.Errorf("failed to get schedule: %w", err), 1)
 		}
@@ -1287,7 +1287,7 @@ var schedulesAddCmd = &cli.Command{
 			Enabled:    !cmd.Bool(flagDisabled),
 		}
 
-		if err := c.CreateSchedule(req); err != nil {
+		if err := c.CreateSchedule(ctx, req); err != nil {
 			return cli.Exit(fmt.Errorf("failed to create schedule: %w", err), 1)
 		}
 
@@ -1342,7 +1342,7 @@ var schedulesUpdateCmd = &cli.Command{
 		scheduleName := cmd.Args().First()
 
 		// Get existing schedule to merge with updates
-		existing, err := c.GetSchedule(scheduleName)
+		existing, err := c.GetSchedule(ctx, scheduleName)
 		if err != nil {
 			return cli.Exit(fmt.Errorf("failed to get schedule: %w", err), 1)
 		}
@@ -1384,7 +1384,7 @@ var schedulesUpdateCmd = &cli.Command{
 			Enabled:    existing.Enabled,
 		}
 
-		if err := c.UpdateSchedule(scheduleName, req); err != nil {
+		if err := c.UpdateSchedule(ctx, scheduleName, req); err != nil {
 			return cli.Exit(fmt.Errorf("failed to update schedule: %w", err), 1)
 		}
 
@@ -1408,7 +1408,7 @@ var schedulesRemoveCmd = &cli.Command{
 		}
 
 		scheduleName := cmd.Args().First()
-		if err := c.DeleteSchedule(scheduleName); err != nil {
+		if err := c.DeleteSchedule(ctx, scheduleName); err != nil {
 			return cli.Exit(fmt.Errorf("failed to delete schedule: %w", err), 1)
 		}
 
@@ -1432,7 +1432,7 @@ var schedulesEnableCmd = &cli.Command{
 		}
 
 		scheduleName := cmd.Args().First()
-		if err := c.EnableSchedule(scheduleName); err != nil {
+		if err := c.EnableSchedule(ctx, scheduleName); err != nil {
 			return cli.Exit(fmt.Errorf("failed to enable schedule: %w", err), 1)
 		}
 
@@ -1456,7 +1456,7 @@ var schedulesDisableCmd = &cli.Command{
 		}
 
 		scheduleName := cmd.Args().First()
-		if err := c.DisableSchedule(scheduleName); err != nil {
+		if err := c.DisableSchedule(ctx, scheduleName); err != nil {
 			return cli.Exit(fmt.Errorf("failed to disable schedule: %w", err), 1)
 		}
 
