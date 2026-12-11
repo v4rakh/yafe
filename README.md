@@ -80,6 +80,7 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 | `YAFE_CLEANUP_DONE`                | Retention for completed jobs, `0` keeps them                                            | `168h` (7 days)   |
 | `YAFE_CLEANUP_FAILED`              | Retention for failed jobs, `0` keeps them                                               | `720h` (30 days)  |
 | `YAFE_POLL_INTERVAL`               | Queue poll interval                                                                     | `1s`              |
+| `YAFE_WORKERS`                     | Number of jobs to run at the same time                                                  | `1`               |
 | `YAFE_SCHEDULES_DIR`               | Schedules directory                                                                     | `/data/schedules` |
 | `YAFE_AUTH_USER`                   | Single user name                                                                        | -                 |
 | `YAFE_AUTH_KEY`                    | Single user bcrypt-hashed key                                                           | -                 |

@@ -40,6 +40,7 @@ const (
 	flagCleanupDone      = "cleanup-done"
 	flagCleanupFailed    = "cleanup-failed"
 	flagPollInterval     = "poll-interval"
+	flagWorkers          = "workers"
 	flagSocket           = "socket"
 	flagSocketFile       = "socket-file"
 	flagHTTP             = "http"
@@ -115,6 +116,7 @@ const (
 	envCleanupDone          = "YAFE_CLEANUP_DONE"
 	envCleanupFailed        = "YAFE_CLEANUP_FAILED"
 	envPollInterval         = "YAFE_POLL_INTERVAL"
+	envWorkers              = "YAFE_WORKERS"
 	envAuthUser             = "YAFE_AUTH_USER"
 	envAuthKey              = "YAFE_AUTH_KEY"
 	envAuthRole             = "YAFE_AUTH_ROLE"
@@ -335,6 +337,12 @@ var serveCmd = &cli.Command{
 			Usage:   "interval for polling the queue for new jobs",
 			Sources: cli.EnvVars(envPollInterval),
 		},
+		&cli.IntFlag{
+			Name:    flagWorkers,
+			Value:   queue.DefaultWorkerConfig().Workers,
+			Usage:   "number of jobs to run at the same time",
+			Sources: cli.EnvVars(envWorkers),
+		},
 		// Auth flags
 		&cli.StringFlag{
 			Name:    flagAuthUser,
@@ -495,6 +503,10 @@ var serveCmd = &cli.Command{
 		cleanupDone := cmd.Duration(flagCleanupDone)
 		cleanupFailed := cmd.Duration(flagCleanupFailed)
 		pollInterval := cmd.Duration(flagPollInterval)
+		workers := cmd.Int(flagWorkers)
+		if workers < 1 {
+			return cli.Exit(fmt.Errorf("--%s must be at least 1", flagWorkers), 1)
+		}
 
 		// Auth flags
 		authUser := cmd.String(flagAuthUser)
@@ -651,6 +663,7 @@ var serveCmd = &cli.Command{
 		// Create worker
 		workerConfig := queue.DefaultWorkerConfig()
 		workerConfig.PollInterval = pollInterval
+		workerConfig.Workers = workers
 		w := queue.NewWorker(q, reg, e, workerConfig)
 
 		// Create server with embedded frontend

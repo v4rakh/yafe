@@ -3,6 +3,7 @@ package queue
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -14,12 +15,15 @@ import (
 type WorkerConfig struct {
 	PollInterval    time.Duration
 	CleanupInterval time.Duration
+	// Workers is how many jobs run at the same time, at least 1
+	Workers int
 }
 
 func DefaultWorkerConfig() WorkerConfig {
 	return WorkerConfig{
 		PollInterval:    time.Second,
 		CleanupInterval: time.Hour,
+		Workers:         1,
 	}
 }
 
@@ -30,6 +34,8 @@ type Worker struct {
 	config   WorkerConfig
 	done     chan struct{}
 	wg       sync.WaitGroup
+	// stateDirs holds a *sync.Mutex per fixed state-dir, so jobs sharing one don't remove each other's files
+	stateDirs sync.Map
 }
 
 func NewWorker(q Queue, reg registry.FlowRegistry, e engine.Executor, config WorkerConfig) *Worker {
@@ -42,11 +48,11 @@ func NewWorker(q Queue, reg registry.FlowRegistry, e engine.Executor, config Wor
 	}
 }
 
-// Run starts the worker loop. It blocks until ctx is canceled and the current job finishes.
+// Run starts the worker loops. It blocks until ctx is canceled and the current jobs finish.
 func (w *Worker) Run(ctx context.Context) {
 	defer close(w.done)
 
-	log.Info().Msgf("Worker started, polling every %s", w.config.PollInterval)
+	log.Info().Msgf("Worker started with %d workers, polling every %s", max(w.config.Workers, 1), w.config.PollInterval)
 
 	// Running jobs left by a crash or kill would otherwise stay running forever
 	if n, err := w.queue.FailInterrupted(ctx); err != nil {
@@ -56,21 +62,26 @@ func (w *Worker) Run(ctx context.Context) {
 	}
 
 	if w.queue.CleanupEnabled() {
-		w.wg.Add(1)
-		go func() {
-			defer w.wg.Done()
-			w.runCleanup(ctx)
-		}()
+		w.wg.Go(func() { w.runCleanup(ctx) })
 	}
 
+	for range max(w.config.Workers, 1) {
+		w.wg.Go(func() { w.poll(ctx) })
+	}
+
+	<-ctx.Done()
+	log.Info().Msg("Worker shutting down")
+	w.wg.Wait()
+}
+
+// poll drains the queue on every tick until ctx is canceled.
+func (w *Worker) poll(ctx context.Context) {
 	ticker := time.NewTicker(w.config.PollInterval)
 	defer ticker.Stop()
 
 	for {
 		select {
 		case <-ctx.Done():
-			log.Info().Msg("Worker shutting down")
-			w.wg.Wait()
 			return
 		case <-ticker.C:
 			w.drainQueue(ctx)
@@ -155,6 +166,13 @@ func (w *Worker) processNext(ctx context.Context) (bool, error) {
 	if err != nil {
 		log.Error().Err(err).Str("job_id", job.ID).Msg("Failed to load flow")
 		return true, w.queue.MarkFailed(storeCtx, job, 1, err.Error())
+	}
+
+	// Without state-dir every run gets its own directory
+	if flow.StateDir != "" {
+		mu, _ := w.stateDirs.LoadOrStore(filepath.Clean(flow.StateDir), &sync.Mutex{})
+		mu.(*sync.Mutex).Lock()
+		defer mu.(*sync.Mutex).Unlock()
 	}
 
 	logFile, err := w.queue.CreateLog(storeCtx, job.ID)
