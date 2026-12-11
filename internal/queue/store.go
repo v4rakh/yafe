@@ -3,8 +3,10 @@ package queue
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -195,7 +197,7 @@ func (s *FileStore) Get(ctx context.Context, jobID string) (*Job, JobStatus, err
 				if err != nil {
 					// File may have been moved to another status directory
 					// between ReadDir and readJob - continue searching
-					if os.IsNotExist(err) {
+					if errors.Is(err, fs.ErrNotExist) {
 						continue
 					}
 					return nil, "", err
