@@ -225,6 +225,10 @@ func (s *FileStore) Delete(ctx context.Context, job *Job, status JobStatus) erro
 	}
 	path := filepath.Join(s.baseDir, status.String(), name)
 	if err := os.Remove(path); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			// Moved to another status since findJobFile
+			return ErrJobNotFound
+		}
 		return fmt.Errorf("deleting job file: %w", err)
 	}
 	// Also remove log file
