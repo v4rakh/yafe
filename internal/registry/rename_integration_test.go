@@ -26,32 +26,32 @@ steps:
 
 	t.Run("successful rename preserves content", func(t *testing.T) {
 		// Add a test flow
-		if err := reg.Add("old-flow", content); err != nil {
+		if err := reg.Add(t.Context(), "old-flow", content); err != nil {
 			t.Fatalf("Error adding flow: %v", err)
 		}
 
 		// Verify old flow exists
-		if !reg.Exists("old-flow") {
+		if !reg.Exists(t.Context(), "old-flow") {
 			t.Fatal("old-flow doesn't exist after adding")
 		}
 
 		// Rename the flow
-		if err := reg.Rename("old-flow", "new-flow"); err != nil {
+		if err := reg.Rename(t.Context(), "old-flow", "new-flow"); err != nil {
 			t.Fatalf("Error renaming flow: %v", err)
 		}
 
 		// Verify old flow no longer exists
-		if reg.Exists("old-flow") {
+		if reg.Exists(t.Context(), "old-flow") {
 			t.Error("old-flow still exists after rename")
 		}
 
 		// Verify new flow exists
-		if !reg.Exists("new-flow") {
+		if !reg.Exists(t.Context(), "new-flow") {
 			t.Error("new-flow doesn't exist after rename")
 		}
 
 		// Verify content is preserved
-		newContent, err := reg.Get("new-flow")
+		newContent, err := reg.Get(t.Context(), "new-flow")
 		if err != nil {
 			t.Fatalf("Error getting new flow: %v", err)
 		}
@@ -72,7 +72,7 @@ steps:
 	})
 
 	t.Run("error when old flow doesn't exist", func(t *testing.T) {
-		err := reg.Rename("nonexistent", "something")
+		err := reg.Rename(t.Context(), "nonexistent", "something")
 		if err == nil {
 			t.Fatal("Should have failed for non-existent flow")
 		}
@@ -83,15 +83,15 @@ steps:
 
 	t.Run("error when new name already exists", func(t *testing.T) {
 		// Create two flows
-		if err := reg.Add("flow-a", content); err != nil {
+		if err := reg.Add(t.Context(), "flow-a", content); err != nil {
 			t.Fatalf("Error adding flow-a: %v", err)
 		}
-		if err := reg.Add("flow-b", content); err != nil {
+		if err := reg.Add(t.Context(), "flow-b", content); err != nil {
 			t.Fatalf("Error adding flow-b: %v", err)
 		}
 
 		// Try to rename flow-a to flow-b
-		err := reg.Rename("flow-a", "flow-b")
+		err := reg.Rename(t.Context(), "flow-a", "flow-b")
 		if err == nil {
 			t.Fatal("Should have failed for existing target name")
 		}
@@ -101,18 +101,18 @@ steps:
 	})
 
 	t.Run("error for invalid names", func(t *testing.T) {
-		if err := reg.Add("valid-flow", content); err != nil {
+		if err := reg.Add(t.Context(), "valid-flow", content); err != nil {
 			t.Fatalf("Error adding valid-flow: %v", err)
 		}
 
 		// Invalid old name
-		err := reg.Rename("invalid/name", "new-name")
+		err := reg.Rename(t.Context(), "invalid/name", "new-name")
 		if err == nil || !errors.Is(err, ErrInvalidFlowName) && err.Error() == "" {
 			t.Errorf("Should have failed for invalid old name, got: %v", err)
 		}
 
 		// Invalid new name
-		err = reg.Rename("valid-flow", "invalid/name")
+		err = reg.Rename(t.Context(), "valid-flow", "invalid/name")
 		if err == nil || !errors.Is(err, ErrInvalidFlowName) && err.Error() == "" {
 			t.Errorf("Should have failed for invalid new name, got: %v", err)
 		}

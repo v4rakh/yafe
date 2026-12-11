@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -17,18 +18,18 @@ import (
 // JobStore persists jobs and their logs.
 type JobStore interface {
 	// Create stores a new pending job.
-	Create(job *Job) error
+	Create(ctx context.Context, job *Job) error
 	// Claim moves the oldest pending job to running and sets its StartedAt.
 	// It returns nil if no job is pending. Concurrent callers never claim the same job.
-	Claim() (*Job, error)
+	Claim(ctx context.Context) (*Job, error)
 	// Move stores job under status to, removing it from status from.
-	Move(job *Job, from, to JobStatus) error
-	List(status JobStatus) ([]*Job, error)
-	Get(jobID string) (*Job, JobStatus, error)
+	Move(ctx context.Context, job *Job, from, to JobStatus) error
+	List(ctx context.Context, status JobStatus) ([]*Job, error)
+	Get(ctx context.Context, jobID string) (*Job, JobStatus, error)
 	// Delete removes job, stored under status, and its log.
-	Delete(job *Job, status JobStatus) error
-	CreateLog(jobID string) (io.WriteCloser, error)
-	ReadLog(jobID string) ([]byte, error)
+	Delete(ctx context.Context, job *Job, status JobStatus) error
+	CreateLog(ctx context.Context, jobID string) (io.WriteCloser, error)
+	ReadLog(ctx context.Context, jobID string) ([]byte, error)
 }
 
 // FileStore is a file-based implementation of JobStore.
@@ -58,11 +59,11 @@ func NewFileStore(baseDir string) (*FileStore, error) {
 	return &FileStore{baseDir: baseDir}, nil
 }
 
-func (s *FileStore) Create(job *Job) error {
+func (s *FileStore) Create(ctx context.Context, job *Job) error {
 	return s.writeJob(JobStatusPending, job)
 }
 
-func (s *FileStore) Claim() (*Job, error) {
+func (s *FileStore) Claim(ctx context.Context) (*Job, error) {
 	pendingDir := filepath.Join(s.baseDir, JobStatusPending.String())
 	entries, err := os.ReadDir(pendingDir)
 	if err != nil {
@@ -85,7 +86,7 @@ func (s *FileStore) Claim() (*Job, error) {
 			continue
 		}
 
-		job, claimed, err := s.tryClaimJob(filename)
+		job, claimed, err := s.tryClaimJob(ctx, filename)
 		if err != nil {
 			return nil, err
 		}
@@ -98,7 +99,7 @@ func (s *FileStore) Claim() (*Job, error) {
 	return nil, nil //nolint:nilnil
 }
 
-func (s *FileStore) tryClaimJob(filename string) (*Job, bool, error) {
+func (s *FileStore) tryClaimJob(ctx context.Context, filename string) (*Job, bool, error) {
 	pendingPath := filepath.Join(s.baseDir, JobStatusPending.String(), filename)
 
 	// Open file for locking
@@ -133,14 +134,14 @@ func (s *FileStore) tryClaimJob(filename string) (*Job, bool, error) {
 	// Move to running
 	now := time.Now().UTC()
 	job.StartedAt = &now
-	if err := s.Move(job, JobStatusPending, JobStatusRunning); err != nil {
+	if err := s.Move(ctx, job, JobStatusPending, JobStatusRunning); err != nil {
 		return nil, false, err
 	}
 
 	return job, true, nil
 }
 
-func (s *FileStore) List(status JobStatus) ([]*Job, error) {
+func (s *FileStore) List(ctx context.Context, status JobStatus) ([]*Job, error) {
 	dir := filepath.Join(s.baseDir, status.String())
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -170,7 +171,7 @@ func (s *FileStore) List(status JobStatus) ([]*Job, error) {
 	return jobs, nil
 }
 
-func (s *FileStore) Get(jobID string) (*Job, JobStatus, error) {
+func (s *FileStore) Get(ctx context.Context, jobID string) (*Job, JobStatus, error) {
 	for _, status := range JobStatusValues() {
 		dir := filepath.Join(s.baseDir, status.String())
 		entries, err := os.ReadDir(dir)
@@ -206,7 +207,7 @@ func (s *FileStore) Get(jobID string) (*Job, JobStatus, error) {
 	return nil, "", ErrJobNotFound
 }
 
-func (s *FileStore) Delete(job *Job, status JobStatus) error {
+func (s *FileStore) Delete(ctx context.Context, job *Job, status JobStatus) error {
 	path := filepath.Join(s.baseDir, status.String(), s.jobFilename(job))
 	if err := os.Remove(path); err != nil {
 		return fmt.Errorf("deleting job file: %w", err)
@@ -263,7 +264,7 @@ func (s *FileStore) readJob(status JobStatus, filename string) (*Job, error) {
 	return &job, nil
 }
 
-func (s *FileStore) Move(job *Job, from, to JobStatus) error {
+func (s *FileStore) Move(ctx context.Context, job *Job, from, to JobStatus) error {
 	// Write updated job to new location first
 	data, err := json.MarshalIndent(job, "", "  ")
 	if err != nil {
@@ -300,13 +301,13 @@ func (s *FileStore) LogFile(jobID string) string {
 }
 
 // CreateLog creates or truncates a job's log file.
-func (s *FileStore) CreateLog(jobID string) (io.WriteCloser, error) {
+func (s *FileStore) CreateLog(ctx context.Context, jobID string) (io.WriteCloser, error) {
 	//gosec:disable G304 -- Path is constructed from trusted base directory
 	return os.Create(s.LogFile(jobID))
 }
 
 // ReadLog returns the contents of a job's log file.
-func (s *FileStore) ReadLog(jobID string) ([]byte, error) {
+func (s *FileStore) ReadLog(ctx context.Context, jobID string) ([]byte, error) {
 	logPath := s.LogFile(jobID)
 	//gosec:disable G304 -- Path is constructed from trusted base directory
 	data, err := os.ReadFile(logPath)

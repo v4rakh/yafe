@@ -401,7 +401,7 @@ func (s *Server) handleEnqueue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	job, err := s.queue.Enqueue(req.Flow, req.Inputs)
+	job, err := s.queue.Enqueue(r.Context(), req.Flow, req.Inputs)
 	if err != nil {
 		if errors.Is(err, registry.ErrFlowNotFound) {
 			s.writeError(w, http.StatusNotFound, err.Error())
@@ -446,7 +446,7 @@ func (s *Server) handleListJobs(w http.ResponseWriter, r *http.Request) {
 	// Collect jobs from all requested statuses
 	var jobs []jobWithStatus
 	for _, status := range statuses {
-		statusJobs, err := s.queue.ListJobs(status)
+		statusJobs, err := s.queue.ListJobs(r.Context(), status)
 		if err != nil {
 			log.Error().Err(err).Msg("Failed to list jobs")
 			s.writeError(w, http.StatusInternalServerError, "failed to list jobs")
@@ -476,7 +476,7 @@ func (s *Server) handleGetJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	job, status, err := s.queue.GetJob(jobID)
+	job, status, err := s.queue.GetJob(r.Context(), jobID)
 	if err != nil {
 		if errors.Is(err, queue.ErrJobNotFound) {
 			s.writeError(w, http.StatusNotFound, "job not found")
@@ -506,7 +506,7 @@ func (s *Server) handleGetJobLogs(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Check if job exists and get its status
-	_, status, err := s.queue.GetJob(jobID)
+	_, status, err := s.queue.GetJob(r.Context(), jobID)
 	if err != nil {
 		if errors.Is(err, queue.ErrJobNotFound) {
 			s.writeError(w, http.StatusNotFound, "job not found")
@@ -523,7 +523,7 @@ func (s *Server) handleGetJobLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	logs, err := s.queue.GetJobLogs(jobID)
+	logs, err := s.queue.GetJobLogs(r.Context(), jobID)
 	if err != nil {
 		if errors.Is(err, queue.ErrJobNotFound) {
 			s.writeError(w, http.StatusNotFound, "job logs not found")
@@ -548,7 +548,7 @@ func (s *Server) handleDequeue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.queue.DeleteJob(jobID); err != nil {
+	if err := s.queue.DeleteJob(r.Context(), jobID); err != nil {
 		if errors.Is(err, queue.ErrJobNotFound) {
 			s.writeError(w, http.StatusNotFound, "job not found")
 			return
@@ -594,8 +594,8 @@ type FlowResponse struct {
 	Content string `json:"content"`
 }
 
-func (s *Server) handleListFlows(w http.ResponseWriter, _ *http.Request) {
-	flows, err := s.registry.List()
+func (s *Server) handleListFlows(w http.ResponseWriter, r *http.Request) {
+	flows, err := s.registry.List(r.Context())
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to list flows")
 		s.writeError(w, http.StatusInternalServerError, "failed to list flows")
@@ -612,7 +612,7 @@ func (s *Server) handleGetFlow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	content, err := s.registry.Get(flowName)
+	content, err := s.registry.Get(r.Context(), flowName)
 	if err != nil {
 		if errors.Is(err, registry.ErrFlowNotFound) {
 			s.writeError(w, http.StatusNotFound, "flow not found")
@@ -655,7 +655,7 @@ func (s *Server) handleAddFlow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.registry.Add(flowName, []byte(req.Content)); err != nil {
+	if err := s.registry.Add(r.Context(), flowName, []byte(req.Content)); err != nil {
 		if errors.Is(err, registry.ErrInvalidFlowName) {
 			s.writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -676,7 +676,7 @@ func (s *Server) handleDeleteFlow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.registry.Delete(flowName); err != nil {
+	if err := s.registry.Delete(r.Context(), flowName); err != nil {
 		if errors.Is(err, registry.ErrFlowNotFound) {
 			s.writeError(w, http.StatusNotFound, "flow not found")
 			return
@@ -711,7 +711,7 @@ func (s *Server) handleRenameFlow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.registry.Rename(oldName, req.NewName); err != nil {
+	if err := s.registry.Rename(r.Context(), oldName, req.NewName); err != nil {
 		if errors.Is(err, registry.ErrFlowNotFound) {
 			s.writeError(w, http.StatusNotFound, "flow not found")
 			return
@@ -731,7 +731,7 @@ func (s *Server) handleRenameFlow(w http.ResponseWriter, r *http.Request) {
 
 	// Update schedule references if scheduler is configured
 	if s.scheduler != nil {
-		if err := s.scheduler.UpdateFlowReferences(oldName, req.NewName); err != nil {
+		if err := s.scheduler.UpdateFlowReferences(r.Context(), oldName, req.NewName); err != nil {
 			log.Warn().Err(err).Msg("Failed to update schedule references after flow rename")
 			// Don't fail the request - flow rename succeeded
 		}
@@ -790,13 +790,13 @@ func scheduleToResponse(s *scheduler.ScheduleWithNextRun) ScheduleResponse {
 	}
 }
 
-func (s *Server) handleListSchedules(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleListSchedules(w http.ResponseWriter, r *http.Request) {
 	if s.scheduler == nil {
 		s.writeError(w, http.StatusServiceUnavailable, "scheduler not configured")
 		return
 	}
 
-	schedules, err := s.scheduler.List()
+	schedules, err := s.scheduler.List(r.Context())
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to list schedules")
 		s.writeError(w, http.StatusInternalServerError, "failed to list schedules")
@@ -823,7 +823,7 @@ func (s *Server) handleGetSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sched, err := s.scheduler.Get(scheduleName)
+	sched, err := s.scheduler.Get(r.Context(), scheduleName)
 	if err != nil {
 		if errors.Is(err, scheduler.ErrScheduleNotFound) {
 			s.writeError(w, http.StatusNotFound, "schedule not found")
@@ -878,7 +878,7 @@ func (s *Server) handleCreateSchedule(w http.ResponseWriter, r *http.Request) {
 		Enabled:    req.Enabled,
 	}
 
-	if err := s.scheduler.Create(sched); err != nil {
+	if err := s.scheduler.Create(r.Context(), sched); err != nil {
 		if errors.Is(err, scheduler.ErrScheduleExists) {
 			s.writeError(w, http.StatusConflict, "schedule already exists")
 			return
@@ -946,7 +946,7 @@ func (s *Server) handleUpdateSchedule(w http.ResponseWriter, r *http.Request) {
 		Enabled:    req.Enabled,
 	}
 
-	if err := s.scheduler.Update(sched); err != nil {
+	if err := s.scheduler.Update(r.Context(), sched); err != nil {
 		if errors.Is(err, scheduler.ErrScheduleNotFound) {
 			s.writeError(w, http.StatusNotFound, "schedule not found")
 			return
@@ -987,7 +987,7 @@ func (s *Server) handleDeleteSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.scheduler.Delete(scheduleName); err != nil {
+	if err := s.scheduler.Delete(r.Context(), scheduleName); err != nil {
 		if errors.Is(err, scheduler.ErrScheduleNotFound) {
 			s.writeError(w, http.StatusNotFound, "schedule not found")
 			return
@@ -1017,7 +1017,7 @@ func (s *Server) handleEnableSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.scheduler.Enable(scheduleName); err != nil {
+	if err := s.scheduler.Enable(r.Context(), scheduleName); err != nil {
 		if errors.Is(err, scheduler.ErrScheduleNotFound) {
 			s.writeError(w, http.StatusNotFound, "schedule not found")
 			return
@@ -1046,7 +1046,7 @@ func (s *Server) handleDisableSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.scheduler.Disable(scheduleName); err != nil {
+	if err := s.scheduler.Disable(r.Context(), scheduleName); err != nil {
 		if errors.Is(err, scheduler.ErrScheduleNotFound) {
 			s.writeError(w, http.StatusNotFound, "schedule not found")
 			return

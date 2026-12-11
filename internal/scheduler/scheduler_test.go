@@ -25,7 +25,7 @@ func setupTestScheduler(t *testing.T) (*Scheduler, *FileStore, *registry.FileFlo
 	require.NoError(t, err)
 
 	// Add a test flow
-	err = reg.Add("test-flow", []byte("runs-on: host\nsteps:\n  - cmd: echo test\n    kind: shell"))
+	err = reg.Add(t.Context(), "test-flow", []byte("runs-on: host\nsteps:\n  - cmd: echo test\n    kind: shell"))
 	require.NoError(t, err)
 
 	jobStore, err := queue.NewFileStore(queueDir)
@@ -106,10 +106,10 @@ func TestFileStore_CRUD(t *testing.T) {
 			CreatedAt:  time.Now().UTC(),
 		}
 
-		err := store.Save(sched)
+		err := store.Save(t.Context(), sched)
 		require.NoError(t, err)
 
-		got, err := store.Get("test-schedule")
+		got, err := store.Get(t.Context(), "test-schedule")
 		require.NoError(t, err)
 		assert.Equal(t, sched.Name, got.Name)
 		assert.Equal(t, sched.Flow, got.Flow)
@@ -119,8 +119,8 @@ func TestFileStore_CRUD(t *testing.T) {
 	})
 
 	t.Run("exists", func(t *testing.T) {
-		assert.True(t, store.Exists("test-schedule"))
-		assert.False(t, store.Exists("nonexistent"))
+		assert.True(t, store.Exists(t.Context(), "test-schedule"))
+		assert.False(t, store.Exists(t.Context(), "nonexistent"))
 	})
 
 	t.Run("list", func(t *testing.T) {
@@ -133,10 +133,10 @@ func TestFileStore_CRUD(t *testing.T) {
 			Enabled:    false,
 			CreatedAt:  time.Now().UTC(),
 		}
-		err := store.Save(sched2)
+		err := store.Save(t.Context(), sched2)
 		require.NoError(t, err)
 
-		schedules, err := store.List()
+		schedules, err := store.List(t.Context())
 		require.NoError(t, err)
 		assert.Len(t, schedules, 2)
 		// Should be sorted by name
@@ -145,20 +145,20 @@ func TestFileStore_CRUD(t *testing.T) {
 	})
 
 	t.Run("delete", func(t *testing.T) {
-		err := store.Delete("test-schedule")
+		err := store.Delete(t.Context(), "test-schedule")
 		require.NoError(t, err)
 
-		_, err = store.Get("test-schedule")
+		_, err = store.Get(t.Context(), "test-schedule")
 		assert.ErrorIs(t, err, ErrScheduleNotFound)
 	})
 
 	t.Run("get nonexistent", func(t *testing.T) {
-		_, err := store.Get("nonexistent")
+		_, err := store.Get(t.Context(), "nonexistent")
 		assert.ErrorIs(t, err, ErrScheduleNotFound)
 	})
 
 	t.Run("delete nonexistent", func(t *testing.T) {
-		err := store.Delete("nonexistent")
+		err := store.Delete(t.Context(), "nonexistent")
 		assert.ErrorIs(t, err, ErrScheduleNotFound)
 	})
 }
@@ -175,10 +175,10 @@ func TestScheduler_Create(t *testing.T) {
 			Enabled:    true,
 		}
 
-		err := sched.Create(schedule)
+		err := sched.Create(t.Context(), schedule)
 		require.NoError(t, err)
 
-		got, err := sched.Get("cron-schedule")
+		got, err := sched.Get(t.Context(), "cron-schedule")
 		require.NoError(t, err)
 		assert.Equal(t, "cron-schedule", got.Name)
 		assert.NotZero(t, got.CreatedAt)
@@ -193,7 +193,7 @@ func TestScheduler_Create(t *testing.T) {
 			Enabled:    true,
 		}
 
-		err := sched.Create(schedule)
+		err := sched.Create(t.Context(), schedule)
 		require.NoError(t, err)
 	})
 
@@ -206,10 +206,10 @@ func TestScheduler_Create(t *testing.T) {
 			Enabled:    false,
 		}
 
-		err := sched.Create(schedule)
+		err := sched.Create(t.Context(), schedule)
 		require.NoError(t, err)
 
-		got, err := sched.Get("disabled-schedule")
+		got, err := sched.Get(t.Context(), "disabled-schedule")
 		require.NoError(t, err)
 		assert.False(t, got.Enabled)
 		assert.Nil(t, got.NextRunAt) // No next run since disabled
@@ -225,10 +225,10 @@ func TestScheduler_Create(t *testing.T) {
 			Enabled:    true,
 		}
 
-		err := sched.Create(schedule)
+		err := sched.Create(t.Context(), schedule)
 		require.NoError(t, err)
 
-		got, err := sched.Get("schedule-with-inputs")
+		got, err := sched.Get(t.Context(), "schedule-with-inputs")
 		require.NoError(t, err)
 		assert.Equal(t, "value", got.Inputs["key"])
 	})
@@ -242,7 +242,7 @@ func TestScheduler_Create(t *testing.T) {
 			Enabled:    true,
 		}
 
-		err := sched.Create(schedule)
+		err := sched.Create(t.Context(), schedule)
 		assert.ErrorIs(t, err, ErrScheduleExists)
 	})
 
@@ -255,7 +255,7 @@ func TestScheduler_Create(t *testing.T) {
 			Enabled:    true,
 		}
 
-		err := sched.Create(schedule)
+		err := sched.Create(t.Context(), schedule)
 		assert.ErrorIs(t, err, ErrInvalidScheduleName)
 	})
 
@@ -268,7 +268,7 @@ func TestScheduler_Create(t *testing.T) {
 			Enabled:    true,
 		}
 
-		err := sched.Create(schedule)
+		err := sched.Create(t.Context(), schedule)
 		assert.ErrorIs(t, err, ErrInvalidScheduleType)
 	})
 
@@ -281,7 +281,7 @@ func TestScheduler_Create(t *testing.T) {
 			Enabled:    true,
 		}
 
-		err := sched.Create(schedule)
+		err := sched.Create(t.Context(), schedule)
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "invalid cron expression")
 	})
@@ -295,7 +295,7 @@ func TestScheduler_Create(t *testing.T) {
 			Enabled:    true,
 		}
 
-		err := sched.Create(schedule)
+		err := sched.Create(t.Context(), schedule)
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "invalid interval")
 	})
@@ -309,7 +309,7 @@ func TestScheduler_Create(t *testing.T) {
 			Enabled:    true,
 		}
 
-		err := sched.Create(schedule)
+		err := sched.Create(t.Context(), schedule)
 		assert.ErrorIs(t, err, ErrFlowNotFound)
 	})
 }
@@ -325,7 +325,7 @@ func TestScheduler_Update(t *testing.T) {
 		Expression: "0 0 * * * *",
 		Enabled:    true,
 	}
-	err := sched.Create(initial)
+	err := sched.Create(t.Context(), initial)
 	require.NoError(t, err)
 
 	t.Run("update expression", func(t *testing.T) {
@@ -337,10 +337,10 @@ func TestScheduler_Update(t *testing.T) {
 			Enabled:    true,
 		}
 
-		err := sched.Update(updated)
+		err := sched.Update(t.Context(), updated)
 		require.NoError(t, err)
 
-		got, err := sched.Get("update-test")
+		got, err := sched.Get(t.Context(), "update-test")
 		require.NoError(t, err)
 		assert.Equal(t, "0 30 * * * *", got.Expression)
 	})
@@ -354,10 +354,10 @@ func TestScheduler_Update(t *testing.T) {
 			Enabled:    true,
 		}
 
-		err := sched.Update(updated)
+		err := sched.Update(t.Context(), updated)
 		require.NoError(t, err)
 
-		got, err := sched.Get("update-test")
+		got, err := sched.Get(t.Context(), "update-test")
 		require.NoError(t, err)
 		assert.Equal(t, ScheduleTypeInterval, got.Type)
 		assert.Equal(t, "1h", got.Expression)
@@ -372,7 +372,7 @@ func TestScheduler_Update(t *testing.T) {
 			Enabled:    true,
 		}
 
-		err := sched.Update(updated)
+		err := sched.Update(t.Context(), updated)
 		assert.ErrorIs(t, err, ErrScheduleNotFound)
 	})
 }
@@ -388,19 +388,19 @@ func TestScheduler_Delete(t *testing.T) {
 		Expression: "1h",
 		Enabled:    true,
 	}
-	err := sched.Create(schedule)
+	err := sched.Create(t.Context(), schedule)
 	require.NoError(t, err)
 
 	t.Run("delete existing", func(t *testing.T) {
-		err := sched.Delete("delete-test")
+		err := sched.Delete(t.Context(), "delete-test")
 		require.NoError(t, err)
 
-		_, err = sched.Get("delete-test")
+		_, err = sched.Get(t.Context(), "delete-test")
 		assert.ErrorIs(t, err, ErrScheduleNotFound)
 	})
 
 	t.Run("delete nonexistent fails", func(t *testing.T) {
-		err := sched.Delete("nonexistent")
+		err := sched.Delete(t.Context(), "nonexistent")
 		assert.ErrorIs(t, err, ErrScheduleNotFound)
 	})
 }
@@ -421,36 +421,36 @@ func TestScheduler_EnableDisable(t *testing.T) {
 		Expression: "1h",
 		Enabled:    false,
 	}
-	err = sched.Create(schedule)
+	err = sched.Create(t.Context(), schedule)
 	require.NoError(t, err)
 
 	t.Run("enable schedule", func(t *testing.T) {
-		err := sched.Enable("toggle-test")
+		err := sched.Enable(t.Context(), "toggle-test")
 		require.NoError(t, err)
 
-		got, err := sched.Get("toggle-test")
+		got, err := sched.Get(t.Context(), "toggle-test")
 		require.NoError(t, err)
 		assert.True(t, got.Enabled)
 		assert.NotNil(t, got.NextRunAt)
 	})
 
 	t.Run("disable schedule", func(t *testing.T) {
-		err := sched.Disable("toggle-test")
+		err := sched.Disable(t.Context(), "toggle-test")
 		require.NoError(t, err)
 
-		got, err := sched.Get("toggle-test")
+		got, err := sched.Get(t.Context(), "toggle-test")
 		require.NoError(t, err)
 		assert.False(t, got.Enabled)
 		assert.Nil(t, got.NextRunAt)
 	})
 
 	t.Run("enable nonexistent fails", func(t *testing.T) {
-		err := sched.Enable("nonexistent")
+		err := sched.Enable(t.Context(), "nonexistent")
 		assert.ErrorIs(t, err, ErrScheduleNotFound)
 	})
 
 	t.Run("disable nonexistent fails", func(t *testing.T) {
-		err := sched.Disable("nonexistent")
+		err := sched.Disable(t.Context(), "nonexistent")
 		assert.ErrorIs(t, err, ErrScheduleNotFound)
 	})
 }
@@ -466,12 +466,12 @@ func TestScheduler_List(t *testing.T) {
 	}
 
 	for _, s := range schedules {
-		err := sched.Create(s)
+		err := sched.Create(t.Context(), s)
 		require.NoError(t, err)
 	}
 
 	t.Run("list all", func(t *testing.T) {
-		list, err := sched.List()
+		list, err := sched.List(t.Context())
 		require.NoError(t, err)
 		assert.Len(t, list, 3)
 
@@ -487,7 +487,7 @@ func TestScheduler_List(t *testing.T) {
 		require.NoError(t, err)
 		defer sched.Stop()
 
-		list, err := sched.List()
+		list, err := sched.List(t.Context())
 		require.NoError(t, err)
 
 		for _, s := range list {
@@ -504,7 +504,7 @@ func TestScheduler_StartStop(t *testing.T) {
 	sched, _, _ := setupTestScheduler(t)
 
 	// Create some schedules
-	err := sched.Create(&Schedule{
+	err := sched.Create(t.Context(), &Schedule{
 		Name:       "start-test-1",
 		Flow:       "test-flow",
 		Type:       ScheduleTypeInterval,
@@ -513,7 +513,7 @@ func TestScheduler_StartStop(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	err = sched.Create(&Schedule{
+	err = sched.Create(t.Context(), &Schedule{
 		Name:       "start-test-2",
 		Flow:       "test-flow",
 		Type:       ScheduleTypeInterval,
@@ -527,12 +527,12 @@ func TestScheduler_StartStop(t *testing.T) {
 		require.NoError(t, err)
 
 		// Check enabled schedule has next run
-		got, err := sched.Get("start-test-1")
+		got, err := sched.Get(t.Context(), "start-test-1")
 		require.NoError(t, err)
 		assert.NotNil(t, got.NextRunAt)
 
 		// Check disabled schedule has no next run
-		got, err = sched.Get("start-test-2")
+		got, err = sched.Get(t.Context(), "start-test-2")
 		require.NoError(t, err)
 		assert.Nil(t, got.NextRunAt)
 	})
@@ -551,7 +551,7 @@ func TestScheduler_ConcurrentAccess(t *testing.T) {
 	defer sched.Stop()
 
 	// Create initial schedule
-	err = sched.Create(&Schedule{
+	err = sched.Create(t.Context(), &Schedule{
 		Name:       "concurrent-test",
 		Flow:       "test-flow",
 		Type:       ScheduleTypeInterval,
@@ -570,7 +570,7 @@ func TestScheduler_ConcurrentAccess(t *testing.T) {
 		// Concurrent reads
 		go func() {
 			defer wg.Done()
-			_, err := sched.List()
+			_, err := sched.List(t.Context())
 			if err != nil {
 				errs <- err
 			}
@@ -579,7 +579,7 @@ func TestScheduler_ConcurrentAccess(t *testing.T) {
 		// Concurrent get
 		go func() {
 			defer wg.Done()
-			_, err := sched.Get("concurrent-test")
+			_, err := sched.Get(t.Context(), "concurrent-test")
 			if err != nil {
 				errs <- err
 			}
@@ -589,9 +589,9 @@ func TestScheduler_ConcurrentAccess(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			if i%2 == 0 {
-				sched.Enable("concurrent-test")
+				sched.Enable(t.Context(), "concurrent-test")
 			} else {
-				sched.Disable("concurrent-test")
+				sched.Disable(t.Context(), "concurrent-test")
 			}
 		}(i)
 	}
@@ -613,7 +613,7 @@ func TestScheduler_PersistenceAcrossRestart(t *testing.T) {
 	// Create registry and queue
 	reg, err := registry.NewFileFlowRegistry(flowsDir)
 	require.NoError(t, err)
-	err = reg.Add("test-flow", []byte("runs-on: host\nsteps:\n  - cmd: echo test\n    kind: shell"))
+	err = reg.Add(t.Context(), "test-flow", []byte("runs-on: host\nsteps:\n  - cmd: echo test\n    kind: shell"))
 	require.NoError(t, err)
 
 	jobStore, err := queue.NewFileStore(queueDir)
@@ -626,7 +626,7 @@ func TestScheduler_PersistenceAcrossRestart(t *testing.T) {
 	sched1 := New(store1, q, reg)
 
 	// Create schedule
-	err = sched1.Create(&Schedule{
+	err = sched1.Create(t.Context(), &Schedule{
 		Name:       "persist-test",
 		Flow:       "test-flow",
 		Type:       ScheduleTypeInterval,
@@ -652,7 +652,7 @@ func TestScheduler_PersistenceAcrossRestart(t *testing.T) {
 	defer sched2.Stop()
 
 	// Verify schedule persisted
-	got, err := sched2.Get("persist-test")
+	got, err := sched2.Get(t.Context(), "persist-test")
 	require.NoError(t, err)
 	assert.Equal(t, "persist-test", got.Name)
 	assert.Equal(t, "test-flow", got.Flow)

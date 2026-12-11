@@ -98,7 +98,7 @@ func (w *Worker) drainQueue(ctx context.Context) {
 func (w *Worker) runCleanup(ctx context.Context) {
 	log.Info().Msgf("Cleanup routine started, running every %s", w.config.CleanupInterval)
 
-	w.doCleanup()
+	w.doCleanup(ctx)
 
 	ticker := time.NewTicker(w.config.CleanupInterval)
 	defer ticker.Stop()
@@ -108,13 +108,13 @@ func (w *Worker) runCleanup(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			w.doCleanup()
+			w.doCleanup(ctx)
 		}
 	}
 }
 
-func (w *Worker) doCleanup() {
-	if cleaned, err := w.queue.RunCleanup(); err != nil {
+func (w *Worker) doCleanup(ctx context.Context) {
+	if cleaned, err := w.queue.RunCleanup(ctx); err != nil {
 		log.Error().Err(err).Msg("Cleanup failed")
 	} else if cleaned > 0 {
 		log.Info().Int("count", cleaned).Msg("Cleaned up old jobs")
@@ -122,7 +122,10 @@ func (w *Worker) doCleanup() {
 }
 
 func (w *Worker) processNext(ctx context.Context) (bool, error) {
-	job, err := w.queue.Dequeue()
+	// Results must be stored even when shutdown cancels ctx mid-job
+	storeCtx := context.WithoutCancel(ctx)
+
+	job, err := w.queue.Dequeue(ctx)
 	if err != nil {
 		return false, fmt.Errorf("dequeue: %w", err)
 	}
@@ -135,30 +138,30 @@ func (w *Worker) processNext(ctx context.Context) (bool, error) {
 		Str("flow", job.Flow).
 		Msg("Processing job")
 
-	data, err := w.registry.Get(job.Flow)
+	data, err := w.registry.Get(ctx, job.Flow)
 	if err != nil {
 		log.Error().Err(err).Str("job_id", job.ID).Msg("Failed to read flow")
-		return true, w.queue.MarkFailed(job, 1, err.Error())
+		return true, w.queue.MarkFailed(storeCtx, job, 1, err.Error())
 	}
 
 	flow, err := w.engine.LoadBytes(data)
 	if err != nil {
 		log.Error().Err(err).Str("job_id", job.ID).Msg("Failed to load flow")
-		return true, w.queue.MarkFailed(job, 1, err.Error())
+		return true, w.queue.MarkFailed(storeCtx, job, 1, err.Error())
 	}
 
-	logFile, err := w.queue.CreateLog(job.ID)
+	logFile, err := w.queue.CreateLog(ctx, job.ID)
 	if err != nil {
 		log.Error().Err(err).Str("job_id", job.ID).Msg("Failed to create log file")
-		return true, w.queue.MarkFailed(job, 1, fmt.Sprintf("creating log file: %v", err))
+		return true, w.queue.MarkFailed(storeCtx, job, 1, fmt.Sprintf("creating log file: %v", err))
 	}
 	defer logFile.Close() //nolint:errcheck
 
 	if err := w.engine.Run(ctx, flow, engine.WithLogWriter(logFile), engine.WithInputs(job.Inputs)); err != nil {
 		log.Error().Err(err).Str("job_id", job.ID).Msg("Flow execution failed")
-		return true, w.queue.MarkFailed(job, 1, err.Error())
+		return true, w.queue.MarkFailed(storeCtx, job, 1, err.Error())
 	}
 
 	log.Info().Str("job_id", job.ID).Msg("Job completed successfully")
-	return true, w.queue.MarkDone(job, 0)
+	return true, w.queue.MarkDone(storeCtx, job, 0)
 }

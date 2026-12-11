@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -16,11 +17,11 @@ const scheduleFileExtension = ".json"
 
 // Store defines the interface for schedule storage.
 type Store interface {
-	List() ([]*Schedule, error)
-	Get(name string) (*Schedule, error)
-	Save(schedule *Schedule) error
-	Delete(name string) error
-	Exists(name string) bool
+	List(ctx context.Context) ([]*Schedule, error)
+	Get(ctx context.Context, name string) (*Schedule, error)
+	Save(ctx context.Context, schedule *Schedule) error
+	Delete(ctx context.Context, name string) error
+	Exists(ctx context.Context, name string) bool
 }
 
 // FileStore is a file-based implementation of Store.
@@ -48,7 +49,7 @@ func (s *FileStore) path(name string) string {
 }
 
 // Exists checks if a schedule exists.
-func (s *FileStore) Exists(name string) bool {
+func (s *FileStore) Exists(ctx context.Context, name string) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -57,7 +58,7 @@ func (s *FileStore) Exists(name string) bool {
 }
 
 // List returns all schedules.
-func (s *FileStore) List() ([]*Schedule, error) {
+func (s *FileStore) List(ctx context.Context) ([]*Schedule, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -96,7 +97,7 @@ func (s *FileStore) List() ([]*Schedule, error) {
 }
 
 // Get retrieves a schedule by name.
-func (s *FileStore) Get(name string) (*Schedule, error) {
+func (s *FileStore) Get(ctx context.Context, name string) (*Schedule, error) {
 	name = strings.TrimSpace(name)
 	if err := ValidateScheduleName(name); err != nil {
 		return nil, err
@@ -109,7 +110,7 @@ func (s *FileStore) Get(name string) (*Schedule, error) {
 }
 
 // Save creates or updates a schedule.
-func (s *FileStore) Save(schedule *Schedule) error {
+func (s *FileStore) Save(ctx context.Context, schedule *Schedule) error {
 	name := strings.TrimSpace(schedule.Name)
 	if err := ValidateScheduleName(name); err != nil {
 		return err
@@ -122,7 +123,7 @@ func (s *FileStore) Save(schedule *Schedule) error {
 }
 
 // Delete removes a schedule.
-func (s *FileStore) Delete(name string) error {
+func (s *FileStore) Delete(ctx context.Context, name string) error {
 	name = strings.TrimSpace(name)
 	if err := ValidateScheduleName(name); err != nil {
 		return err

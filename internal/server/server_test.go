@@ -610,7 +610,7 @@ func TestServer_HTTPAuthRequiredWhenAuthConfigured(t *testing.T) {
 	srv.httpHandler.ServeHTTP(rec, req)
 
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
-	assert.False(t, base.registry.Exists("test"))
+	assert.False(t, base.registry.Exists(t.Context(), "test"))
 }
 
 func TestServerIntegration_FullLifecycle(t *testing.T) {

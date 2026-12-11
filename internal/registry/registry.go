@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -27,12 +28,12 @@ var (
 
 // FlowRegistry manages flow definitions.
 type FlowRegistry interface {
-	List() ([]string, error)
-	Get(name string) ([]byte, error)
-	Add(name string, content []byte) error
-	Delete(name string) error
-	Rename(oldName, newName string) error
-	Exists(name string) bool
+	List(ctx context.Context) ([]string, error)
+	Get(ctx context.Context, name string) ([]byte, error)
+	Add(ctx context.Context, name string, content []byte) error
+	Delete(ctx context.Context, name string) error
+	Rename(ctx context.Context, oldName, newName string) error
+	Exists(ctx context.Context, name string) bool
 }
 
 // FileFlowRegistry is a file-based implementation of FlowRegistry.
@@ -59,7 +60,7 @@ func (r *FileFlowRegistry) Path(name string) string {
 }
 
 // Exists checks if a flow exists.
-func (r *FileFlowRegistry) Exists(name string) bool {
+func (r *FileFlowRegistry) Exists(ctx context.Context, name string) bool {
 	// Other names could point outside the flows directory
 	if ValidateFlowName(name) != nil {
 		return false
@@ -69,7 +70,7 @@ func (r *FileFlowRegistry) Exists(name string) bool {
 }
 
 // List returns a list of all flow names.
-func (r *FileFlowRegistry) List() ([]string, error) {
+func (r *FileFlowRegistry) List(ctx context.Context) ([]string, error) {
 	entries, err := os.ReadDir(r.dir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -95,7 +96,7 @@ func (r *FileFlowRegistry) List() ([]string, error) {
 }
 
 // Get returns the content of a flow file.
-func (r *FileFlowRegistry) Get(name string) ([]byte, error) {
+func (r *FileFlowRegistry) Get(ctx context.Context, name string) ([]byte, error) {
 	name = strings.TrimSpace(name)
 	if err := ValidateFlowName(name); err != nil {
 		return nil, err
@@ -115,7 +116,7 @@ func (r *FileFlowRegistry) Get(name string) ([]byte, error) {
 }
 
 // Delete removes a flow file.
-func (r *FileFlowRegistry) Delete(name string) error {
+func (r *FileFlowRegistry) Delete(ctx context.Context, name string) error {
 	name = strings.TrimSpace(name)
 	if err := ValidateFlowName(name); err != nil {
 		return err
@@ -134,7 +135,7 @@ func (r *FileFlowRegistry) Delete(name string) error {
 }
 
 // Add creates or replaces a flow file.
-func (r *FileFlowRegistry) Add(name string, content []byte) error {
+func (r *FileFlowRegistry) Add(ctx context.Context, name string, content []byte) error {
 	name = strings.TrimSpace(name)
 	if err := ValidateFlowName(name); err != nil {
 		return err
@@ -158,7 +159,7 @@ func (r *FileFlowRegistry) Add(name string, content []byte) error {
 }
 
 // Rename renames a flow from oldName to newName.
-func (r *FileFlowRegistry) Rename(oldName, newName string) error {
+func (r *FileFlowRegistry) Rename(ctx context.Context, oldName, newName string) error {
 	oldName = strings.TrimSpace(oldName)
 	newName = strings.TrimSpace(newName)
 

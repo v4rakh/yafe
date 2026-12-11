@@ -15,15 +15,15 @@ import (
 
 // Service defines the interface for schedule management.
 type Service interface {
-	Create(schedule *Schedule) error
-	Update(schedule *Schedule) error
-	Delete(name string) error
-	Enable(name string) error
-	Disable(name string) error
-	List() ([]*ScheduleWithNextRun, error)
-	Get(name string) (*ScheduleWithNextRun, error)
-	Exists(name string) bool
-	UpdateFlowReferences(oldName, newName string) error
+	Create(ctx context.Context, schedule *Schedule) error
+	Update(ctx context.Context, schedule *Schedule) error
+	Delete(ctx context.Context, name string) error
+	Enable(ctx context.Context, name string) error
+	Disable(ctx context.Context, name string) error
+	List(ctx context.Context) ([]*ScheduleWithNextRun, error)
+	Get(ctx context.Context, name string) (*ScheduleWithNextRun, error)
+	Exists(ctx context.Context, name string) bool
+	UpdateFlowReferences(ctx context.Context, oldName, newName string) error
 }
 
 // Scheduler manages scheduled job triggers.
@@ -48,8 +48,8 @@ func New(store Store, q queue.Queue, reg registry.FlowRegistry) *Scheduler {
 }
 
 // Start loads all schedules and starts enabled ones.
-func (s *Scheduler) Start(_ context.Context) error {
-	schedules, err := s.store.List()
+func (s *Scheduler) Start(ctx context.Context) error {
+	schedules, err := s.store.List(ctx)
 	if err != nil {
 		return fmt.Errorf("loading schedules: %w", err)
 	}
@@ -79,7 +79,7 @@ func (s *Scheduler) Stop() {
 }
 
 // Create adds a new schedule.
-func (s *Scheduler) Create(schedule *Schedule) error {
+func (s *Scheduler) Create(ctx context.Context, schedule *Schedule) error {
 	if err := ValidateScheduleName(schedule.Name); err != nil {
 		return err
 	}
@@ -89,17 +89,17 @@ func (s *Scheduler) Create(schedule *Schedule) error {
 	if err := s.validateExpression(schedule); err != nil {
 		return err
 	}
-	if !s.registry.Exists(schedule.Flow) {
+	if !s.registry.Exists(ctx, schedule.Flow) {
 		return fmt.Errorf("%w: %s", ErrFlowNotFound, schedule.Flow)
 	}
 
-	if s.store.Exists(schedule.Name) {
+	if s.store.Exists(ctx, schedule.Name) {
 		return fmt.Errorf("%w: %s", ErrScheduleExists, schedule.Name)
 	}
 
 	schedule.CreatedAt = time.Now().UTC()
 
-	if err := s.store.Save(schedule); err != nil {
+	if err := s.store.Save(ctx, schedule); err != nil {
 		return err
 	}
 
@@ -120,7 +120,7 @@ func (s *Scheduler) Create(schedule *Schedule) error {
 }
 
 // Update modifies an existing schedule.
-func (s *Scheduler) Update(schedule *Schedule) error {
+func (s *Scheduler) Update(ctx context.Context, schedule *Schedule) error {
 	if err := ValidateScheduleName(schedule.Name); err != nil {
 		return err
 	}
@@ -130,11 +130,11 @@ func (s *Scheduler) Update(schedule *Schedule) error {
 	if err := s.validateExpression(schedule); err != nil {
 		return err
 	}
-	if !s.registry.Exists(schedule.Flow) {
+	if !s.registry.Exists(ctx, schedule.Flow) {
 		return fmt.Errorf("%w: %s", ErrFlowNotFound, schedule.Flow)
 	}
 
-	existing, err := s.store.Get(schedule.Name)
+	existing, err := s.store.Get(ctx, schedule.Name)
 	if err != nil {
 		return err
 	}
@@ -146,7 +146,7 @@ func (s *Scheduler) Update(schedule *Schedule) error {
 	// Stop old entry if running
 	s.removeEntry(schedule.Name)
 
-	if err := s.store.Save(schedule); err != nil {
+	if err := s.store.Save(ctx, schedule); err != nil {
 		return err
 	}
 
@@ -164,14 +164,14 @@ func (s *Scheduler) Update(schedule *Schedule) error {
 }
 
 // Delete removes a schedule.
-func (s *Scheduler) Delete(name string) error {
+func (s *Scheduler) Delete(ctx context.Context, name string) error {
 	if err := ValidateScheduleName(name); err != nil {
 		return err
 	}
 
 	s.removeEntry(name)
 
-	if err := s.store.Delete(name); err != nil {
+	if err := s.store.Delete(ctx, name); err != nil {
 		return err
 	}
 
@@ -180,8 +180,8 @@ func (s *Scheduler) Delete(name string) error {
 }
 
 // Enable starts a disabled schedule.
-func (s *Scheduler) Enable(name string) error {
-	schedule, err := s.store.Get(name)
+func (s *Scheduler) Enable(ctx context.Context, name string) error {
+	schedule, err := s.store.Get(ctx, name)
 	if err != nil {
 		return err
 	}
@@ -191,7 +191,7 @@ func (s *Scheduler) Enable(name string) error {
 	}
 
 	schedule.Enabled = true
-	if err := s.store.Save(schedule); err != nil {
+	if err := s.store.Save(ctx, schedule); err != nil {
 		return err
 	}
 
@@ -204,8 +204,8 @@ func (s *Scheduler) Enable(name string) error {
 }
 
 // Disable stops an enabled schedule.
-func (s *Scheduler) Disable(name string) error {
-	schedule, err := s.store.Get(name)
+func (s *Scheduler) Disable(ctx context.Context, name string) error {
+	schedule, err := s.store.Get(ctx, name)
 	if err != nil {
 		return err
 	}
@@ -217,7 +217,7 @@ func (s *Scheduler) Disable(name string) error {
 	s.removeEntry(name)
 
 	schedule.Enabled = false
-	if err := s.store.Save(schedule); err != nil {
+	if err := s.store.Save(ctx, schedule); err != nil {
 		return err
 	}
 
@@ -226,8 +226,8 @@ func (s *Scheduler) Disable(name string) error {
 }
 
 // List returns all schedules with computed next run times.
-func (s *Scheduler) List() ([]*ScheduleWithNextRun, error) {
-	schedules, err := s.store.List()
+func (s *Scheduler) List(ctx context.Context) ([]*ScheduleWithNextRun, error) {
+	schedules, err := s.store.List(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -241,8 +241,8 @@ func (s *Scheduler) List() ([]*ScheduleWithNextRun, error) {
 }
 
 // Get retrieves a schedule with computed next run time.
-func (s *Scheduler) Get(name string) (*ScheduleWithNextRun, error) {
-	schedule, err := s.store.Get(name)
+func (s *Scheduler) Get(ctx context.Context, name string) (*ScheduleWithNextRun, error) {
+	schedule, err := s.store.Get(ctx, name)
 	if err != nil {
 		return nil, err
 	}
@@ -299,8 +299,11 @@ func (s *Scheduler) removeEntry(name string) {
 
 // scheduleJob is called by cron to enqueue a job.
 func (s *Scheduler) scheduleJob(schedule *Schedule) {
+	// cron runs this outside any request
+	ctx := context.Background()
+
 	// Reload schedule to get latest inputs
-	current, err := s.store.Get(schedule.Name)
+	current, err := s.store.Get(ctx, schedule.Name)
 	if err != nil {
 		log.Error().
 			Err(err).
@@ -309,7 +312,7 @@ func (s *Scheduler) scheduleJob(schedule *Schedule) {
 		return
 	}
 
-	job, err := s.queue.Enqueue(current.Flow, current.Inputs)
+	job, err := s.queue.Enqueue(ctx, current.Flow, current.Inputs)
 	if err != nil {
 		log.Error().
 			Err(err).
@@ -322,7 +325,7 @@ func (s *Scheduler) scheduleJob(schedule *Schedule) {
 	// Update last run time
 	now := time.Now().UTC()
 	current.LastRunAt = &now
-	if err := s.store.Save(current); err != nil {
+	if err := s.store.Save(ctx, current); err != nil {
 		log.Warn().
 			Err(err).
 			Str("schedule", schedule.Name).
@@ -363,15 +366,15 @@ func (s *Scheduler) validateExpression(schedule *Schedule) error {
 }
 
 // Exists checks if a schedule exists.
-func (s *Scheduler) Exists(name string) bool {
+func (s *Scheduler) Exists(ctx context.Context, name string) bool {
 	name = strings.TrimSpace(name)
-	return s.store.Exists(name)
+	return s.store.Exists(ctx, name)
 }
 
 // UpdateFlowReferences updates all schedules that reference oldName to use newName.
 // Uses best-effort approach: logs errors but continues processing.
-func (s *Scheduler) UpdateFlowReferences(oldName, newName string) error {
-	schedules, err := s.store.List()
+func (s *Scheduler) UpdateFlowReferences(ctx context.Context, oldName, newName string) error {
+	schedules, err := s.store.List(ctx)
 	if err != nil {
 		return fmt.Errorf("listing schedules: %w", err)
 	}
@@ -379,7 +382,7 @@ func (s *Scheduler) UpdateFlowReferences(oldName, newName string) error {
 	for _, schedule := range schedules {
 		if schedule.Flow == oldName {
 			schedule.Flow = newName
-			if err := s.store.Save(schedule); err != nil {
+			if err := s.store.Save(ctx, schedule); err != nil {
 				log.Warn().
 					Err(err).
 					Str("schedule", schedule.Name).

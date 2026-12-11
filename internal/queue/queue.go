@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -35,17 +36,17 @@ type CleanupConfig struct {
 
 // Queue defines the interface for job queue implementations.
 type Queue interface {
-	Enqueue(flowName string, inputs map[string]string) (*Job, error)
-	Dequeue() (*Job, error)
-	MarkDone(job *Job, exitCode int) error
-	MarkFailed(job *Job, exitCode int, errMsg string) error
-	ListJobs(status JobStatus) ([]*Job, error)
-	GetJob(jobID string) (*Job, JobStatus, error)
-	DeleteJob(jobID string) error
-	RunCleanup() (int, error)
+	Enqueue(ctx context.Context, flowName string, inputs map[string]string) (*Job, error)
+	Dequeue(ctx context.Context) (*Job, error)
+	MarkDone(ctx context.Context, job *Job, exitCode int) error
+	MarkFailed(ctx context.Context, job *Job, exitCode int, errMsg string) error
+	ListJobs(ctx context.Context, status JobStatus) ([]*Job, error)
+	GetJob(ctx context.Context, jobID string) (*Job, JobStatus, error)
+	DeleteJob(ctx context.Context, jobID string) error
+	RunCleanup(ctx context.Context) (int, error)
 	CleanupEnabled() bool
-	CreateLog(jobID string) (io.WriteCloser, error)
-	GetJobLogs(jobID string) ([]byte, error)
+	CreateLog(ctx context.Context, jobID string) (io.WriteCloser, error)
+	GetJobLogs(ctx context.Context, jobID string) ([]byte, error)
 }
 
 // JobQueue implements Queue on top of a JobStore.
@@ -64,14 +65,14 @@ func New(store JobStore, reg registry.FlowRegistry, cleanup CleanupConfig) *JobQ
 	}
 }
 
-func (q *JobQueue) Enqueue(flowName string, inputs map[string]string) (*Job, error) {
+func (q *JobQueue) Enqueue(ctx context.Context, flowName string, inputs map[string]string) (*Job, error) {
 	flowName = strings.TrimSpace(flowName)
 	if err := registry.ValidateFlowName(flowName); err != nil {
 		return nil, err
 	}
 
 	// Verify flow exists
-	if !q.registry.Exists(flowName) {
+	if !q.registry.Exists(ctx, flowName) {
 		return nil, fmt.Errorf("%w: %s", registry.ErrFlowNotFound, flowName)
 	}
 
@@ -82,48 +83,48 @@ func (q *JobQueue) Enqueue(flowName string, inputs map[string]string) (*Job, err
 		CreatedAt: time.Now().UTC(),
 	}
 
-	if err := q.store.Create(job); err != nil {
+	if err := q.store.Create(ctx, job); err != nil {
 		return nil, err
 	}
 
 	return job, nil
 }
 
-func (q *JobQueue) Dequeue() (*Job, error) {
-	return q.store.Claim()
+func (q *JobQueue) Dequeue(ctx context.Context) (*Job, error) {
+	return q.store.Claim(ctx)
 }
 
-func (q *JobQueue) MarkDone(job *Job, exitCode int) error {
+func (q *JobQueue) MarkDone(ctx context.Context, job *Job, exitCode int) error {
 	now := time.Now().UTC()
 	job.EndedAt = &now
 	job.ExitCode = &exitCode
 
-	return q.store.Move(job, JobStatusRunning, JobStatusDone)
+	return q.store.Move(ctx, job, JobStatusRunning, JobStatusDone)
 }
 
-func (q *JobQueue) MarkFailed(job *Job, exitCode int, errMsg string) error {
+func (q *JobQueue) MarkFailed(ctx context.Context, job *Job, exitCode int, errMsg string) error {
 	now := time.Now().UTC()
 	job.EndedAt = &now
 	job.ExitCode = &exitCode
 	job.Error = errMsg
 
-	return q.store.Move(job, JobStatusRunning, JobStatusFailed)
+	return q.store.Move(ctx, job, JobStatusRunning, JobStatusFailed)
 }
 
-func (q *JobQueue) ListJobs(status JobStatus) ([]*Job, error) {
-	return q.store.List(status)
+func (q *JobQueue) ListJobs(ctx context.Context, status JobStatus) ([]*Job, error) {
+	return q.store.List(ctx, status)
 }
 
-func (q *JobQueue) GetJob(jobID string) (*Job, JobStatus, error) {
-	return q.store.Get(jobID)
+func (q *JobQueue) GetJob(ctx context.Context, jobID string) (*Job, JobStatus, error) {
+	return q.store.Get(ctx, jobID)
 }
 
-func (q *JobQueue) DeleteJob(jobID string) error {
-	job, status, err := q.store.Get(jobID)
+func (q *JobQueue) DeleteJob(ctx context.Context, jobID string) error {
+	job, status, err := q.store.Get(ctx, jobID)
 	if err != nil {
 		return err
 	}
-	return q.store.Delete(job, status)
+	return q.store.Delete(ctx, job, status)
 }
 
 // generateJobID creates a random job identifier.
@@ -138,11 +139,11 @@ func generateJobID() string {
 
 // RunCleanup removes jobs older than the configured retention periods.
 // Returns the number of jobs cleaned up.
-func (q *JobQueue) RunCleanup() (int, error) {
+func (q *JobQueue) RunCleanup(ctx context.Context) (int, error) {
 	var cleaned int
 
 	if q.cleanup.DoneRetention > 0 {
-		n, err := q.cleanupStatus(JobStatusDone, q.cleanup.DoneRetention)
+		n, err := q.cleanupStatus(ctx, JobStatusDone, q.cleanup.DoneRetention)
 		if err != nil {
 			return cleaned, fmt.Errorf("cleaning done jobs: %w", err)
 		}
@@ -150,7 +151,7 @@ func (q *JobQueue) RunCleanup() (int, error) {
 	}
 
 	if q.cleanup.FailedRetention > 0 {
-		n, err := q.cleanupStatus(JobStatusFailed, q.cleanup.FailedRetention)
+		n, err := q.cleanupStatus(ctx, JobStatusFailed, q.cleanup.FailedRetention)
 		if err != nil {
 			return cleaned, fmt.Errorf("cleaning failed jobs: %w", err)
 		}
@@ -160,8 +161,8 @@ func (q *JobQueue) RunCleanup() (int, error) {
 	return cleaned, nil
 }
 
-func (q *JobQueue) cleanupStatus(status JobStatus, retention time.Duration) (int, error) {
-	jobs, err := q.store.List(status)
+func (q *JobQueue) cleanupStatus(ctx context.Context, status JobStatus, retention time.Duration) (int, error) {
+	jobs, err := q.store.List(ctx, status)
 	if err != nil {
 		return 0, err
 	}
@@ -174,7 +175,7 @@ func (q *JobQueue) cleanupStatus(status JobStatus, retention time.Duration) (int
 		if job.EndedAt == nil || !job.EndedAt.Before(cutoff) {
 			continue
 		}
-		if err := q.store.Delete(job, status); err != nil {
+		if err := q.store.Delete(ctx, job, status); err != nil {
 			log.Warn().Err(err).Str("job_id", job.ID).Msg("Failed to remove old job during cleanup")
 			continue
 		}
@@ -190,11 +191,11 @@ func (q *JobQueue) CleanupEnabled() bool {
 }
 
 // CreateLog creates or truncates a job's log.
-func (q *JobQueue) CreateLog(jobID string) (io.WriteCloser, error) {
-	return q.store.CreateLog(jobID)
+func (q *JobQueue) CreateLog(ctx context.Context, jobID string) (io.WriteCloser, error) {
+	return q.store.CreateLog(ctx, jobID)
 }
 
 // GetJobLogs returns the contents of a job's log.
-func (q *JobQueue) GetJobLogs(jobID string) ([]byte, error) {
-	return q.store.ReadLog(jobID)
+func (q *JobQueue) GetJobLogs(ctx context.Context, jobID string) ([]byte, error) {
+	return q.store.ReadLog(ctx, jobID)
 }

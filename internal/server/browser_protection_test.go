@@ -40,7 +40,7 @@ func TestServer_BrowserProtection(t *testing.T) {
 			srv.httpHandler.ServeHTTP(rec, req)
 
 			assert.Equal(t, tt.want, rec.Code)
-			assert.Equal(t, tt.want == http.StatusCreated, base.registry.Exists("test"))
+			assert.Equal(t, tt.want == http.StatusCreated, base.registry.Exists(t.Context(), "test"))
 		})
 	}
 }

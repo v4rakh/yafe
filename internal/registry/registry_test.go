@@ -40,7 +40,7 @@ func TestFileFlowRegistry_Add(t *testing.T) {
 		reg := setupTestRegistry(t)
 		content := []byte("runs-on: host\nsteps:\n  - cmd: echo test\n    kind: shell")
 
-		err := reg.Add("test-flow", content)
+		err := reg.Add(t.Context(), "test-flow", content)
 
 		require.NoError(t, err)
 		assert.FileExists(t, reg.Path("test-flow"))
@@ -56,8 +56,8 @@ func TestFileFlowRegistry_Add(t *testing.T) {
 		original := []byte("original content")
 		updated := []byte("updated content")
 
-		require.NoError(t, reg.Add("myflow", original))
-		require.NoError(t, reg.Add("myflow", updated))
+		require.NoError(t, reg.Add(t.Context(), "myflow", original))
+		require.NoError(t, reg.Add(t.Context(), "myflow", updated))
 
 		data, err := os.ReadFile(reg.Path("myflow"))
 		require.NoError(t, err)
@@ -82,7 +82,7 @@ func TestFileFlowRegistry_Add(t *testing.T) {
 
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
-				err := reg.Add(tt.flow, content)
+				err := reg.Add(t.Context(), tt.flow, content)
 				require.Error(t, err)
 				assert.ErrorIs(t, err, ErrInvalidFlowName)
 				assert.Contains(t, err.Error(), tt.wantErr)
@@ -105,7 +105,7 @@ func TestFileFlowRegistry_Add(t *testing.T) {
 
 		for _, name := range validNames {
 			t.Run(name, func(t *testing.T) {
-				err := reg.Add(name, content)
+				err := reg.Add(t.Context(), name, content)
 				require.NoError(t, err)
 			})
 		}
@@ -116,9 +116,9 @@ func TestFileFlowRegistry_Get(t *testing.T) {
 	t.Run("returns flow content", func(t *testing.T) {
 		reg := setupTestRegistry(t)
 		expected := []byte("flow content here")
-		require.NoError(t, reg.Add("test", expected))
+		require.NoError(t, reg.Add(t.Context(), "test", expected))
 
-		content, err := reg.Get("test")
+		content, err := reg.Get(t.Context(), "test")
 
 		require.NoError(t, err)
 		assert.Equal(t, expected, content)
@@ -127,9 +127,9 @@ func TestFileFlowRegistry_Get(t *testing.T) {
 	t.Run("trims whitespace from name", func(t *testing.T) {
 		reg := setupTestRegistry(t)
 		expected := []byte("content")
-		require.NoError(t, reg.Add("myflow", expected))
+		require.NoError(t, reg.Add(t.Context(), "myflow", expected))
 
-		content, err := reg.Get("  myflow  ")
+		content, err := reg.Get(t.Context(), "  myflow  ")
 
 		require.NoError(t, err)
 		assert.Equal(t, expected, content)
@@ -138,7 +138,7 @@ func TestFileFlowRegistry_Get(t *testing.T) {
 	t.Run("returns error for nonexistent flow", func(t *testing.T) {
 		reg := setupTestRegistry(t)
 
-		_, err := reg.Get("nonexistent")
+		_, err := reg.Get(t.Context(), "nonexistent")
 
 		require.Error(t, err)
 		assert.ErrorIs(t, err, ErrFlowNotFound)
@@ -147,7 +147,7 @@ func TestFileFlowRegistry_Get(t *testing.T) {
 	t.Run("returns error for invalid name", func(t *testing.T) {
 		reg := setupTestRegistry(t)
 
-		_, err := reg.Get("invalid/name")
+		_, err := reg.Get(t.Context(), "invalid/name")
 
 		require.Error(t, err)
 		assert.ErrorIs(t, err, ErrInvalidFlowName)
@@ -158,7 +158,7 @@ func TestFileFlowRegistry_List(t *testing.T) {
 	t.Run("returns empty list when no flows", func(t *testing.T) {
 		reg := setupTestRegistry(t)
 
-		flows, err := reg.List()
+		flows, err := reg.List(t.Context())
 
 		require.NoError(t, err)
 		assert.Empty(t, flows)
@@ -166,11 +166,11 @@ func TestFileFlowRegistry_List(t *testing.T) {
 
 	t.Run("returns sorted flow names", func(t *testing.T) {
 		reg := setupTestRegistry(t)
-		require.NoError(t, reg.Add("zebra", []byte("test")))
-		require.NoError(t, reg.Add("alpha", []byte("test")))
-		require.NoError(t, reg.Add("middle", []byte("test")))
+		require.NoError(t, reg.Add(t.Context(), "zebra", []byte("test")))
+		require.NoError(t, reg.Add(t.Context(), "alpha", []byte("test")))
+		require.NoError(t, reg.Add(t.Context(), "middle", []byte("test")))
 
-		flows, err := reg.List()
+		flows, err := reg.List(t.Context())
 
 		require.NoError(t, err)
 		assert.Equal(t, []string{"alpha", "middle", "zebra"}, flows)
@@ -178,11 +178,11 @@ func TestFileFlowRegistry_List(t *testing.T) {
 
 	t.Run("ignores non-yaml files", func(t *testing.T) {
 		reg := setupTestRegistry(t)
-		require.NoError(t, reg.Add("valid", []byte("test")))
+		require.NoError(t, reg.Add(t.Context(), "valid", []byte("test")))
 		// Create a non-yaml file
 		require.NoError(t, os.WriteFile(filepath.Join(reg.Dir(), "notayaml.txt"), []byte("test"), 0600))
 
-		flows, err := reg.List()
+		flows, err := reg.List(t.Context())
 
 		require.NoError(t, err)
 		assert.Equal(t, []string{"valid"}, flows)
@@ -190,11 +190,11 @@ func TestFileFlowRegistry_List(t *testing.T) {
 
 	t.Run("handles both yaml and yml extensions", func(t *testing.T) {
 		reg := setupTestRegistry(t)
-		require.NoError(t, reg.Add("flow1", []byte("test")))
+		require.NoError(t, reg.Add(t.Context(), "flow1", []byte("test")))
 		// Create a .yml file manually
 		require.NoError(t, os.WriteFile(filepath.Join(reg.Dir(), "flow2.yml"), []byte("test"), 0600))
 
-		flows, err := reg.List()
+		flows, err := reg.List(t.Context())
 
 		require.NoError(t, err)
 		assert.ElementsMatch(t, []string{"flow1", "flow2"}, flows)
@@ -204,10 +204,10 @@ func TestFileFlowRegistry_List(t *testing.T) {
 func TestFileFlowRegistry_Delete(t *testing.T) {
 	t.Run("removes flow file", func(t *testing.T) {
 		reg := setupTestRegistry(t)
-		require.NoError(t, reg.Add("todelete", []byte("test")))
+		require.NoError(t, reg.Add(t.Context(), "todelete", []byte("test")))
 		assert.FileExists(t, reg.Path("todelete"))
 
-		err := reg.Delete("todelete")
+		err := reg.Delete(t.Context(), "todelete")
 
 		require.NoError(t, err)
 		assert.NoFileExists(t, reg.Path("todelete"))
@@ -216,7 +216,7 @@ func TestFileFlowRegistry_Delete(t *testing.T) {
 	t.Run("returns error for nonexistent flow", func(t *testing.T) {
 		reg := setupTestRegistry(t)
 
-		err := reg.Delete("nonexistent")
+		err := reg.Delete(t.Context(), "nonexistent")
 
 		require.Error(t, err)
 		assert.ErrorIs(t, err, ErrFlowNotFound)
@@ -225,7 +225,7 @@ func TestFileFlowRegistry_Delete(t *testing.T) {
 	t.Run("returns error for invalid name", func(t *testing.T) {
 		reg := setupTestRegistry(t)
 
-		err := reg.Delete("invalid/name")
+		err := reg.Delete(t.Context(), "invalid/name")
 
 		require.Error(t, err)
 		assert.ErrorIs(t, err, ErrInvalidFlowName)
@@ -235,15 +235,15 @@ func TestFileFlowRegistry_Delete(t *testing.T) {
 func TestFileFlowRegistry_Exists(t *testing.T) {
 	t.Run("returns true for existing flow", func(t *testing.T) {
 		reg := setupTestRegistry(t)
-		require.NoError(t, reg.Add("exists", []byte("test")))
+		require.NoError(t, reg.Add(t.Context(), "exists", []byte("test")))
 
-		assert.True(t, reg.Exists("exists"))
+		assert.True(t, reg.Exists(t.Context(), "exists"))
 	})
 
 	t.Run("returns false for nonexistent flow", func(t *testing.T) {
 		reg := setupTestRegistry(t)
 
-		assert.False(t, reg.Exists("nonexistent"))
+		assert.False(t, reg.Exists(t.Context(), "nonexistent"))
 	})
 
 	t.Run("returns false for files outside the flows directory", func(t *testing.T) {
@@ -254,7 +254,7 @@ func TestFileFlowRegistry_Exists(t *testing.T) {
 		require.NoError(t, err)
 
 		assert.FileExists(t, reg.Path(name))
-		assert.False(t, reg.Exists(name))
+		assert.False(t, reg.Exists(t.Context(), name))
 	})
 }
 

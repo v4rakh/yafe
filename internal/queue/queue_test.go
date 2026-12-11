@@ -48,7 +48,7 @@ func setupTestQueueWithCleanup(t *testing.T, cleanup CleanupConfig) (*JobQueue, 
 func addTestFlow(t *testing.T, reg *registry.FileFlowRegistry, name string) {
 	t.Helper()
 	content := []byte("runs-on: host\nsteps:\n  - cmd: echo test\n    kind: shell")
-	require.NoError(t, reg.Add(name, content))
+	require.NoError(t, reg.Add(t.Context(), name, content))
 }
 
 func TestNewFileStore(t *testing.T) {
@@ -72,7 +72,7 @@ func TestFileQueue_Enqueue(t *testing.T) {
 		q, reg := setupTestQueue(t)
 		addTestFlow(t, reg, "myflow")
 
-		job, err := q.Enqueue("myflow", nil)
+		job, err := q.Enqueue(t.Context(), "myflow", nil)
 
 		require.NoError(t, err)
 		require.NotNil(t, job)
@@ -88,7 +88,7 @@ func TestFileQueue_Enqueue(t *testing.T) {
 		addTestFlow(t, reg, "myflow")
 		inputs := map[string]string{"key1": "value1", "key2": "value2"}
 
-		job, err := q.Enqueue("myflow", inputs)
+		job, err := q.Enqueue(t.Context(), "myflow", inputs)
 
 		require.NoError(t, err)
 		assert.Equal(t, inputs, job.Inputs)
@@ -97,7 +97,7 @@ func TestFileQueue_Enqueue(t *testing.T) {
 	t.Run("returns error for nonexistent flow", func(t *testing.T) {
 		q, _ := setupTestQueue(t)
 
-		job, err := q.Enqueue("nonexistent", nil)
+		job, err := q.Enqueue(t.Context(), "nonexistent", nil)
 
 		require.Error(t, err)
 		assert.ErrorIs(t, err, registry.ErrFlowNotFound)
@@ -107,7 +107,7 @@ func TestFileQueue_Enqueue(t *testing.T) {
 	t.Run("returns error for invalid flow name", func(t *testing.T) {
 		q, _ := setupTestQueue(t)
 
-		job, err := q.Enqueue("invalid/name", nil)
+		job, err := q.Enqueue(t.Context(), "invalid/name", nil)
 
 		require.Error(t, err)
 		assert.ErrorIs(t, err, registry.ErrInvalidFlowName)
@@ -118,7 +118,7 @@ func TestFileQueue_Enqueue(t *testing.T) {
 		q, reg := setupTestQueue(t)
 		addTestFlow(t, reg, "myflow")
 
-		job, err := q.Enqueue("  myflow  ", nil)
+		job, err := q.Enqueue(t.Context(), "  myflow  ", nil)
 
 		require.NoError(t, err)
 		assert.Equal(t, "myflow", job.Flow)
@@ -129,7 +129,7 @@ func TestFileQueue_Dequeue(t *testing.T) {
 	t.Run("returns nil when queue is empty", func(t *testing.T) {
 		q, _ := setupTestQueue(t)
 
-		job, err := q.Dequeue()
+		job, err := q.Dequeue(t.Context())
 
 		require.NoError(t, err)
 		assert.Nil(t, job)
@@ -140,13 +140,13 @@ func TestFileQueue_Dequeue(t *testing.T) {
 		addTestFlow(t, reg, "flow1")
 		addTestFlow(t, reg, "flow2")
 
-		job1, err := q.Enqueue("flow1", nil)
+		job1, err := q.Enqueue(t.Context(), "flow1", nil)
 		require.NoError(t, err)
 		time.Sleep(10 * time.Millisecond) // Ensure different timestamps
-		_, err = q.Enqueue("flow2", nil)
+		_, err = q.Enqueue(t.Context(), "flow2", nil)
 		require.NoError(t, err)
 
-		dequeued, err := q.Dequeue()
+		dequeued, err := q.Dequeue(t.Context())
 
 		require.NoError(t, err)
 		require.NotNil(t, dequeued)
@@ -157,14 +157,14 @@ func TestFileQueue_Dequeue(t *testing.T) {
 		q, reg := setupTestQueue(t)
 		addTestFlow(t, reg, "myflow")
 
-		job, err := q.Enqueue("myflow", nil)
+		job, err := q.Enqueue(t.Context(), "myflow", nil)
 		require.NoError(t, err)
 
-		dequeued, err := q.Dequeue()
+		dequeued, err := q.Dequeue(t.Context())
 		require.NoError(t, err)
 
 		// Verify job is now in running
-		foundJob, status, err := q.GetJob(job.ID)
+		foundJob, status, err := q.GetJob(t.Context(), job.ID)
 		require.NoError(t, err)
 		assert.Equal(t, JobStatusRunning, status)
 		assert.NotNil(t, foundJob.StartedAt)
@@ -176,18 +176,18 @@ func TestFileQueue_Dequeue(t *testing.T) {
 		addTestFlow(t, reg, "flow1")
 		addTestFlow(t, reg, "flow2")
 
-		_, err := q.Enqueue("flow1", nil)
+		_, err := q.Enqueue(t.Context(), "flow1", nil)
 		require.NoError(t, err)
 		time.Sleep(10 * time.Millisecond)
-		job2, err := q.Enqueue("flow2", nil)
+		job2, err := q.Enqueue(t.Context(), "flow2", nil)
 		require.NoError(t, err)
 
 		// Dequeue first job
-		_, err = q.Dequeue()
+		_, err = q.Dequeue(t.Context())
 		require.NoError(t, err)
 
 		// Dequeue second job
-		dequeued, err := q.Dequeue()
+		dequeued, err := q.Dequeue(t.Context())
 		require.NoError(t, err)
 		assert.Equal(t, job2.ID, dequeued.ID)
 	})
@@ -198,17 +198,17 @@ func TestFileQueue_MarkDone(t *testing.T) {
 		q, reg := setupTestQueue(t)
 		addTestFlow(t, reg, "myflow")
 
-		job, err := q.Enqueue("myflow", nil)
+		job, err := q.Enqueue(t.Context(), "myflow", nil)
 		require.NoError(t, err)
 
-		job, err = q.Dequeue()
+		job, err = q.Dequeue(t.Context())
 		require.NoError(t, err)
 
-		err = q.MarkDone(job, 0)
+		err = q.MarkDone(t.Context(), job, 0)
 		require.NoError(t, err)
 
 		// Verify job is now done
-		foundJob, status, err := q.GetJob(job.ID)
+		foundJob, status, err := q.GetJob(t.Context(), job.ID)
 		require.NoError(t, err)
 		assert.Equal(t, JobStatusDone, status)
 		assert.NotNil(t, foundJob.EndedAt)
@@ -220,13 +220,13 @@ func TestFileQueue_MarkDone(t *testing.T) {
 		q, reg := setupTestQueue(t)
 		addTestFlow(t, reg, "myflow")
 
-		job, _ := q.Enqueue("myflow", nil)
-		job, _ = q.Dequeue()
+		job, _ := q.Enqueue(t.Context(), "myflow", nil)
+		job, _ = q.Dequeue(t.Context())
 
-		err := q.MarkDone(job, 42)
+		err := q.MarkDone(t.Context(), job, 42)
 		require.NoError(t, err)
 
-		foundJob, _, _ := q.GetJob(job.ID)
+		foundJob, _, _ := q.GetJob(t.Context(), job.ID)
 		assert.Equal(t, 42, *foundJob.ExitCode)
 	})
 }
@@ -236,13 +236,13 @@ func TestFileQueue_MarkFailed(t *testing.T) {
 		q, reg := setupTestQueue(t)
 		addTestFlow(t, reg, "myflow")
 
-		job, _ := q.Enqueue("myflow", nil)
-		job, _ = q.Dequeue()
+		job, _ := q.Enqueue(t.Context(), "myflow", nil)
+		job, _ = q.Dequeue(t.Context())
 
-		err := q.MarkFailed(job, 1, "something went wrong")
+		err := q.MarkFailed(t.Context(), job, 1, "something went wrong")
 		require.NoError(t, err)
 
-		foundJob, status, err := q.GetJob(job.ID)
+		foundJob, status, err := q.GetJob(t.Context(), job.ID)
 		require.NoError(t, err)
 		assert.Equal(t, JobStatusFailed, status)
 		assert.NotNil(t, foundJob.EndedAt)
@@ -255,7 +255,7 @@ func TestFileQueue_ListJobs(t *testing.T) {
 	t.Run("returns empty list when no jobs", func(t *testing.T) {
 		q, _ := setupTestQueue(t)
 
-		jobs, err := q.ListJobs(JobStatusPending)
+		jobs, err := q.ListJobs(t.Context(), JobStatusPending)
 
 		require.NoError(t, err)
 		assert.Empty(t, jobs)
@@ -265,13 +265,13 @@ func TestFileQueue_ListJobs(t *testing.T) {
 		q, reg := setupTestQueue(t)
 		addTestFlow(t, reg, "myflow")
 
-		job1, _ := q.Enqueue("myflow", nil)
+		job1, _ := q.Enqueue(t.Context(), "myflow", nil)
 		time.Sleep(10 * time.Millisecond)
-		job2, _ := q.Enqueue("myflow", nil)
+		job2, _ := q.Enqueue(t.Context(), "myflow", nil)
 		time.Sleep(10 * time.Millisecond)
-		job3, _ := q.Enqueue("myflow", nil)
+		job3, _ := q.Enqueue(t.Context(), "myflow", nil)
 
-		jobs, err := q.ListJobs(JobStatusPending)
+		jobs, err := q.ListJobs(t.Context(), JobStatusPending)
 
 		require.NoError(t, err)
 		require.Len(t, jobs, 3)
@@ -285,17 +285,17 @@ func TestFileQueue_ListJobs(t *testing.T) {
 		addTestFlow(t, reg, "myflow")
 
 		// Create jobs in different statuses
-		_, _ = q.Enqueue("myflow", nil)
-		job2, _ := q.Enqueue("myflow", nil)
-		job2, _ = q.Dequeue()   // Move to running
-		_ = q.MarkDone(job2, 0) // Move to done
+		_, _ = q.Enqueue(t.Context(), "myflow", nil)
+		job2, _ := q.Enqueue(t.Context(), "myflow", nil)
+		job2, _ = q.Dequeue(t.Context())     // Move to running
+		_ = q.MarkDone(t.Context(), job2, 0) // Move to done
 
-		pendingJobs, err := q.ListJobs(JobStatusPending)
+		pendingJobs, err := q.ListJobs(t.Context(), JobStatusPending)
 		require.NoError(t, err)
 		// One was dequeued, so one remains
 		assert.Len(t, pendingJobs, 1)
 
-		doneJobs, err := q.ListJobs(JobStatusDone)
+		doneJobs, err := q.ListJobs(t.Context(), JobStatusDone)
 		require.NoError(t, err)
 		assert.Len(t, doneJobs, 1)
 		assert.Equal(t, job2.ID, doneJobs[0].ID)
@@ -307,9 +307,9 @@ func TestFileQueue_GetJob(t *testing.T) {
 		q, reg := setupTestQueue(t)
 		addTestFlow(t, reg, "myflow")
 
-		job, _ := q.Enqueue("myflow", nil)
+		job, _ := q.Enqueue(t.Context(), "myflow", nil)
 
-		found, status, err := q.GetJob(job.ID)
+		found, status, err := q.GetJob(t.Context(), job.ID)
 
 		require.NoError(t, err)
 		assert.Equal(t, JobStatusPending, status)
@@ -320,10 +320,10 @@ func TestFileQueue_GetJob(t *testing.T) {
 		q, reg := setupTestQueue(t)
 		addTestFlow(t, reg, "myflow")
 
-		job, _ := q.Enqueue("myflow", nil)
-		job, _ = q.Dequeue()
+		job, _ := q.Enqueue(t.Context(), "myflow", nil)
+		job, _ = q.Dequeue(t.Context())
 
-		found, status, err := q.GetJob(job.ID)
+		found, status, err := q.GetJob(t.Context(), job.ID)
 
 		require.NoError(t, err)
 		assert.Equal(t, JobStatusRunning, status)
@@ -334,11 +334,11 @@ func TestFileQueue_GetJob(t *testing.T) {
 		q, reg := setupTestQueue(t)
 		addTestFlow(t, reg, "myflow")
 
-		job, _ := q.Enqueue("myflow", nil)
-		job, _ = q.Dequeue()
-		_ = q.MarkDone(job, 0)
+		job, _ := q.Enqueue(t.Context(), "myflow", nil)
+		job, _ = q.Dequeue(t.Context())
+		_ = q.MarkDone(t.Context(), job, 0)
 
-		found, status, err := q.GetJob(job.ID)
+		found, status, err := q.GetJob(t.Context(), job.ID)
 
 		require.NoError(t, err)
 		assert.Equal(t, JobStatusDone, status)
@@ -349,11 +349,11 @@ func TestFileQueue_GetJob(t *testing.T) {
 		q, reg := setupTestQueue(t)
 		addTestFlow(t, reg, "myflow")
 
-		job, _ := q.Enqueue("myflow", nil)
-		job, _ = q.Dequeue()
-		_ = q.MarkFailed(job, 1, "error")
+		job, _ := q.Enqueue(t.Context(), "myflow", nil)
+		job, _ = q.Dequeue(t.Context())
+		_ = q.MarkFailed(t.Context(), job, 1, "error")
 
-		found, status, err := q.GetJob(job.ID)
+		found, status, err := q.GetJob(t.Context(), job.ID)
 
 		require.NoError(t, err)
 		assert.Equal(t, JobStatusFailed, status)
@@ -363,7 +363,7 @@ func TestFileQueue_GetJob(t *testing.T) {
 	t.Run("returns error for nonexistent job", func(t *testing.T) {
 		q, _ := setupTestQueue(t)
 
-		_, _, err := q.GetJob("nonexistent")
+		_, _, err := q.GetJob(t.Context(), "nonexistent")
 
 		require.Error(t, err)
 		assert.ErrorIs(t, err, ErrJobNotFound)
@@ -375,13 +375,13 @@ func TestFileQueue_DeleteJob(t *testing.T) {
 		q, reg := setupTestQueue(t)
 		addTestFlow(t, reg, "myflow")
 
-		job, _ := q.Enqueue("myflow", nil)
+		job, _ := q.Enqueue(t.Context(), "myflow", nil)
 
-		err := q.DeleteJob(job.ID)
+		err := q.DeleteJob(t.Context(), job.ID)
 
 		require.NoError(t, err)
 
-		_, _, err = q.GetJob(job.ID)
+		_, _, err = q.GetJob(t.Context(), job.ID)
 		assert.ErrorIs(t, err, ErrJobNotFound)
 	})
 
@@ -389,13 +389,13 @@ func TestFileQueue_DeleteJob(t *testing.T) {
 		q, reg := setupTestQueue(t)
 		addTestFlow(t, reg, "myflow")
 
-		job, _ := q.Enqueue("myflow", nil)
-		job, _ = q.Dequeue()
+		job, _ := q.Enqueue(t.Context(), "myflow", nil)
+		job, _ = q.Dequeue(t.Context())
 
-		err := q.DeleteJob(job.ID)
+		err := q.DeleteJob(t.Context(), job.ID)
 
 		require.NoError(t, err)
-		_, _, err = q.GetJob(job.ID)
+		_, _, err = q.GetJob(t.Context(), job.ID)
 		assert.ErrorIs(t, err, ErrJobNotFound)
 	})
 
@@ -403,21 +403,21 @@ func TestFileQueue_DeleteJob(t *testing.T) {
 		q, reg := setupTestQueue(t)
 		addTestFlow(t, reg, "myflow")
 
-		job, _ := q.Enqueue("myflow", nil)
-		job, _ = q.Dequeue()
-		_ = q.MarkDone(job, 0)
+		job, _ := q.Enqueue(t.Context(), "myflow", nil)
+		job, _ = q.Dequeue(t.Context())
+		_ = q.MarkDone(t.Context(), job, 0)
 
-		err := q.DeleteJob(job.ID)
+		err := q.DeleteJob(t.Context(), job.ID)
 
 		require.NoError(t, err)
-		_, _, err = q.GetJob(job.ID)
+		_, _, err = q.GetJob(t.Context(), job.ID)
 		assert.ErrorIs(t, err, ErrJobNotFound)
 	})
 
 	t.Run("returns error for nonexistent job", func(t *testing.T) {
 		q, _ := setupTestQueue(t)
 
-		err := q.DeleteJob("nonexistent")
+		err := q.DeleteJob(t.Context(), "nonexistent")
 
 		require.Error(t, err)
 		assert.ErrorIs(t, err, ErrJobNotFound)
@@ -431,20 +431,20 @@ func TestFileQueue_Cleanup(t *testing.T) {
 		})
 		addTestFlow(t, reg, "myflow")
 
-		job, _ := q.Enqueue("myflow", nil)
-		job, _ = q.Dequeue()
-		_ = q.MarkDone(job, 0)
+		job, _ := q.Enqueue(t.Context(), "myflow", nil)
+		job, _ = q.Dequeue(t.Context())
+		_ = q.MarkDone(t.Context(), job, 0)
 
 		// Wait for retention period
 		time.Sleep(10 * time.Millisecond)
 
-		cleaned, err := q.RunCleanup()
+		cleaned, err := q.RunCleanup(t.Context())
 
 		require.NoError(t, err)
 		assert.Equal(t, 1, cleaned)
 
 		// Verify job is gone
-		_, _, err = q.GetJob(job.ID)
+		_, _, err = q.GetJob(t.Context(), job.ID)
 		assert.ErrorIs(t, err, ErrJobNotFound)
 	})
 
@@ -454,19 +454,19 @@ func TestFileQueue_Cleanup(t *testing.T) {
 		})
 		addTestFlow(t, reg, "myflow")
 
-		job, _ := q.Enqueue("myflow", nil)
-		job, _ = q.Dequeue()
-		_ = q.MarkFailed(job, 1, "error")
+		job, _ := q.Enqueue(t.Context(), "myflow", nil)
+		job, _ = q.Dequeue(t.Context())
+		_ = q.MarkFailed(t.Context(), job, 1, "error")
 
 		// Wait for retention period
 		time.Sleep(10 * time.Millisecond)
 
-		cleaned, err := q.RunCleanup()
+		cleaned, err := q.RunCleanup(t.Context())
 
 		require.NoError(t, err)
 		assert.Equal(t, 1, cleaned)
 
-		_, _, err = q.GetJob(job.ID)
+		_, _, err = q.GetJob(t.Context(), job.ID)
 		assert.ErrorIs(t, err, ErrJobNotFound)
 	})
 
@@ -476,17 +476,17 @@ func TestFileQueue_Cleanup(t *testing.T) {
 		})
 		addTestFlow(t, reg, "myflow")
 
-		job, _ := q.Enqueue("myflow", nil)
-		job, _ = q.Dequeue()
-		_ = q.MarkDone(job, 0)
+		job, _ := q.Enqueue(t.Context(), "myflow", nil)
+		job, _ = q.Dequeue(t.Context())
+		_ = q.MarkDone(t.Context(), job, 0)
 
-		cleaned, err := q.RunCleanup()
+		cleaned, err := q.RunCleanup(t.Context())
 
 		require.NoError(t, err)
 		assert.Equal(t, 0, cleaned)
 
 		// Job should still exist
-		_, _, err = q.GetJob(job.ID)
+		_, _, err = q.GetJob(t.Context(), job.ID)
 		require.NoError(t, err)
 	})
 
@@ -494,11 +494,11 @@ func TestFileQueue_Cleanup(t *testing.T) {
 		q, reg := setupTestQueue(t)
 		addTestFlow(t, reg, "myflow")
 
-		job, _ := q.Enqueue("myflow", nil)
-		job, _ = q.Dequeue()
-		_ = q.MarkDone(job, 0)
+		job, _ := q.Enqueue(t.Context(), "myflow", nil)
+		job, _ = q.Dequeue(t.Context())
+		_ = q.MarkDone(t.Context(), job, 0)
 
-		cleaned, err := q.RunCleanup()
+		cleaned, err := q.RunCleanup(t.Context())
 
 		require.NoError(t, err)
 		assert.Equal(t, 0, cleaned)
@@ -542,13 +542,13 @@ func TestFileQueue_GetJobLogs(t *testing.T) {
 		q, reg := setupTestQueue(t)
 		addTestFlow(t, reg, "myflow")
 
-		job, _ := q.Enqueue("myflow", nil)
+		job, _ := q.Enqueue(t.Context(), "myflow", nil)
 
 		// Write some log content
 		logPath := logFile(q, job.ID)
 		require.NoError(t, writeTestFile(logPath, "test log output\n"))
 
-		logs, err := q.GetJobLogs(job.ID)
+		logs, err := q.GetJobLogs(t.Context(), job.ID)
 
 		require.NoError(t, err)
 		assert.Equal(t, "test log output\n", string(logs))
@@ -557,7 +557,7 @@ func TestFileQueue_GetJobLogs(t *testing.T) {
 	t.Run("returns error for nonexistent log", func(t *testing.T) {
 		q, _ := setupTestQueue(t)
 
-		_, err := q.GetJobLogs("nonexistent")
+		_, err := q.GetJobLogs(t.Context(), "nonexistent")
 
 		require.Error(t, err)
 		assert.ErrorIs(t, err, ErrJobNotFound)
@@ -569,14 +569,14 @@ func TestFileQueue_DeleteJob_RemovesLogs(t *testing.T) {
 		q, reg := setupTestQueue(t)
 		addTestFlow(t, reg, "myflow")
 
-		job, _ := q.Enqueue("myflow", nil)
+		job, _ := q.Enqueue(t.Context(), "myflow", nil)
 
 		// Write a log file
 		logPath := logFile(q, job.ID)
 		require.NoError(t, writeTestFile(logPath, "test log"))
 		assert.FileExists(t, logPath)
 
-		err := q.DeleteJob(job.ID)
+		err := q.DeleteJob(t.Context(), job.ID)
 		require.NoError(t, err)
 
 		// Log file should be deleted
@@ -591,9 +591,9 @@ func TestFileQueue_Cleanup_RemovesLogs(t *testing.T) {
 		})
 		addTestFlow(t, reg, "myflow")
 
-		job, _ := q.Enqueue("myflow", nil)
-		job, _ = q.Dequeue()
-		_ = q.MarkDone(job, 0)
+		job, _ := q.Enqueue(t.Context(), "myflow", nil)
+		job, _ = q.Dequeue(t.Context())
+		_ = q.MarkDone(t.Context(), job, 0)
 
 		// Write a log file
 		logPath := logFile(q, job.ID)
@@ -603,7 +603,7 @@ func TestFileQueue_Cleanup_RemovesLogs(t *testing.T) {
 		// Wait for retention period
 		time.Sleep(10 * time.Millisecond)
 
-		cleaned, err := q.RunCleanup()
+		cleaned, err := q.RunCleanup(t.Context())
 		require.NoError(t, err)
 		assert.Equal(t, 1, cleaned)
 
