@@ -399,6 +399,21 @@ func TestFileQueue_DeleteJob(t *testing.T) {
 		assert.ErrorIs(t, err, ErrJobNotFound)
 	})
 
+	t.Run("deleted running job does not reappear when finished", func(t *testing.T) {
+		q, reg := setupTestQueue(t)
+		addTestFlow(t, reg, "myflow")
+
+		_, _ = q.Enqueue(t.Context(), "myflow", nil)
+		job, _ := q.Dequeue(t.Context())
+		require.NoError(t, q.DeleteJob(t.Context(), job.ID))
+
+		err := q.MarkDone(t.Context(), job, 0)
+
+		require.ErrorIs(t, err, ErrJobNotFound)
+		_, _, err = q.GetJob(t.Context(), job.ID)
+		assert.ErrorIs(t, err, ErrJobNotFound)
+	})
+
 	t.Run("deletes done job", func(t *testing.T) {
 		q, reg := setupTestQueue(t)
 		addTestFlow(t, reg, "myflow")

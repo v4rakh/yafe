@@ -290,7 +290,11 @@ func (s *FileStore) Move(ctx context.Context, job *Job, from, to JobStatus) erro
 		return fmt.Errorf("marshaling job: %w", err)
 	}
 
-	filename := s.jobFilename(job)
+	// Without a source the job was deleted, so it must not reappear under to
+	filename, err := s.findJobFile(from, job.ID)
+	if err != nil {
+		return err
+	}
 	fromPath := filepath.Join(s.baseDir, from.String(), filename)
 	toPath := filepath.Join(s.baseDir, to.String(), filename)
 	tmpPath := toPath + ".tmp"
