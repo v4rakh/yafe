@@ -138,7 +138,7 @@ func (w *Worker) processNext(ctx context.Context) (bool, error) {
 		Str("flow", job.Flow).
 		Msg("Processing job")
 
-	data, err := w.registry.Get(ctx, job.Flow)
+	data, err := w.registry.Get(storeCtx, job.Flow)
 	if err != nil {
 		log.Error().Err(err).Str("job_id", job.ID).Msg("Failed to read flow")
 		return true, w.queue.MarkFailed(storeCtx, job, 1, err.Error())
@@ -150,7 +150,7 @@ func (w *Worker) processNext(ctx context.Context) (bool, error) {
 		return true, w.queue.MarkFailed(storeCtx, job, 1, err.Error())
 	}
 
-	logFile, err := w.queue.CreateLog(ctx, job.ID)
+	logFile, err := w.queue.CreateLog(storeCtx, job.ID)
 	if err != nil {
 		log.Error().Err(err).Str("job_id", job.ID).Msg("Failed to create log file")
 		return true, w.queue.MarkFailed(storeCtx, job, 1, fmt.Sprintf("creating log file: %v", err))
