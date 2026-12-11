@@ -23,7 +23,7 @@ make build                                 # binary with web interface in bin/
 
 ## Architecture
 
-`cmd/yafe/main.go` contains all CLI commands and wires up the daemon. Client commands (`flows`, `jobs`, `schedules`) talk to it through `internal/client`, over HTTP or a Unix socket.
+`cmd/yafe/main.go` contains all CLI commands and wires up the daemon. Client commands (`flows`, `jobs`, `schedules`) talk to it through the public `client` package, over HTTP or a Unix socket.
 
 Path of a job: API or `scheduler` → `queue.Enqueue` → `queue.Worker` → `engine.Run` → job log.
 

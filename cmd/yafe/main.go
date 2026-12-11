@@ -17,8 +17,8 @@ import (
 	"syscall"
 	"time"
 
+	"git.myservermanager.com/varakh/yafe/client"
 	"git.myservermanager.com/varakh/yafe/internal/auth"
-	"git.myservermanager.com/varakh/yafe/internal/client"
 	"git.myservermanager.com/varakh/yafe/internal/engine"
 	"git.myservermanager.com/varakh/yafe/internal/frontend"
 	"git.myservermanager.com/varakh/yafe/internal/output"
