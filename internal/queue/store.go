@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -38,6 +39,8 @@ type JobStore interface {
 // A job's status is the directory its file is in.
 type FileStore struct {
 	baseDir string
+	// mu serializes Move and Delete, which both look up a file and then act on it
+	mu sync.Mutex
 }
 
 const logsDirName = "logs"
@@ -218,6 +221,9 @@ func (s *FileStore) findJobFile(status JobStatus, jobID string) (string, error) 
 }
 
 func (s *FileStore) Delete(ctx context.Context, job *Job, status JobStatus) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	// Use the name on disk: it need not match the job's CreatedAt
 	name, err := s.findJobFile(status, job.ID)
 	if err != nil {
@@ -284,6 +290,9 @@ func (s *FileStore) readJob(status JobStatus, filename string) (*Job, error) {
 }
 
 func (s *FileStore) Move(ctx context.Context, job *Job, from, to JobStatus) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	// Write updated job to new location first
 	data, err := json.MarshalIndent(job, "", "  ")
 	if err != nil {

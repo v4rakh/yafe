@@ -3,6 +3,7 @@ package queue
 import (
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -652,4 +653,28 @@ func writeTestFile(path, content string) error {
 
 func logFile(q *JobQueue, jobID string) string {
 	return q.store.(*FileStore).LogFile(jobID)
+}
+
+func TestFileQueue_DeleteJob_ConcurrentMarkDone(t *testing.T) {
+	q, reg := setupTestQueue(t)
+	addTestFlow(t, reg, "myflow")
+
+	for range 200 {
+		_, err := q.Enqueue(t.Context(), "myflow", nil)
+		require.NoError(t, err)
+		job, err := q.Dequeue(t.Context())
+		require.NoError(t, err)
+
+		var wg sync.WaitGroup
+		var deleteErr error
+		wg.Go(func() { deleteErr = q.DeleteJob(t.Context(), job.ID) })
+		wg.Go(func() { _ = q.MarkDone(t.Context(), job, 0) })
+		wg.Wait()
+
+		// Either may win, but a successful delete must not be undone
+		if deleteErr == nil {
+			_, _, err := q.GetJob(t.Context(), job.ID)
+			require.ErrorIs(t, err, ErrJobNotFound, "deleted job %s reappeared", job.ID)
+		}
+	}
 }
