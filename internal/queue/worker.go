@@ -136,8 +136,13 @@ func (w *Worker) processNext(ctx context.Context) (bool, error) {
 		Str("flow", job.Flow).
 		Msg("Processing job")
 
-	flowPath := w.registry.Path(job.Flow)
-	flow, err := w.engine.LoadFromFile(flowPath)
+	data, err := w.registry.Get(job.Flow)
+	if err != nil {
+		log.Error().Err(err).Str("job_id", job.ID).Msg("Failed to read flow")
+		return true, w.queue.MarkFailed(job, 1, err.Error())
+	}
+
+	flow, err := w.engine.LoadBytes(data)
 	if err != nil {
 		log.Error().Err(err).Str("job_id", job.ID).Msg("Failed to load flow")
 		return true, w.queue.MarkFailed(job, 1, err.Error())

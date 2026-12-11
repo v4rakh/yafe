@@ -76,7 +76,7 @@ type Flow struct {
 
 // Executor defines the interface for flow execution.
 type Executor interface {
-	LoadFromFile(filename string) (*Flow, error)
+	LoadBytes(data []byte) (*Flow, error)
 	Run(ctx context.Context, flow *Flow, opts ...RunOption) error
 }
 

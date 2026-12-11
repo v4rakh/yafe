@@ -32,8 +32,6 @@ type FlowRegistry interface {
 	Add(name string, content []byte) error
 	Delete(name string) error
 	Rename(oldName, newName string) error
-	Path(name string) string
-	Dir() string
 	Exists(name string) bool
 }
 
