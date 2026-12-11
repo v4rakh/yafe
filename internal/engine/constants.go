@@ -28,10 +28,10 @@ const (
 const (
 	defaultShell   = "bash"
 	shellShebang   = "/usr/bin/env"
-	toolFileMode   = 0755
+	toolFileMode   = 0700
 	scriptFileMode = 0700 // scripts contain resolved secrets
-	dirMode        = 0755
-	fileMode       = 0644
+	dirMode        = 0750
+	fileMode       = 0600
 )
 
 // Processes left running by steps

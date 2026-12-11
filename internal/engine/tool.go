@@ -144,6 +144,7 @@ func (m *ToolManager) resolveDownloadedTool(decl ToolDeclaration) error {
 			}
 		}
 
+		//gosec:disable G302 -- tools must be executable
 		if err := os.Chmod(toolPath, toolFileMode); err != nil {
 			return fmt.Errorf("making tool %s executable: %w", decl.Name, err)
 		}
@@ -278,6 +279,7 @@ func (m *ToolManager) extractArchiveByURL(archive, url, destDir, toolName, binar
 
 	// Make binary executable
 	toolPath := filepath.Join(destDir, toolName)
+	//gosec:disable G302 -- tools must be executable
 	if err := os.Chmod(toolPath, toolFileMode); err != nil {
 		return fmt.Errorf("making extracted tool %s executable: %w", toolName, err)
 	}
