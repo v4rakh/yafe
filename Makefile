@@ -3,7 +3,7 @@ GO_TEST ?= CGO_ENABLED=1 go
 GOOS ?= $(shell $(GO) version | cut -d' ' -f4 | cut -d'/' -f1)
 GOARCH ?= $(shell $(GO) version | cut -d' ' -f4 | cut -d'/' -f2)
 
-CMD_GO_FILES ?= ./cmd/yafe/main.go
+CMD_GO_FILES ?= ./cmd/yafe
 
 export GO111MODULE=on
 

@@ -493,6 +493,10 @@ var serveCmd = &cli.Command{
 		},
 	},
 	Action: func(ctx context.Context, cmd *cli.Command) error {
+		if err := disableDumpable(); err != nil {
+			return cli.Exit(fmt.Errorf("failed to protect process memory: %w", err), 1)
+		}
+
 		socketEnabled := cmd.Bool(flagSocket)
 		socketPath := cmd.String(flagSocketFile)
 		httpEnabled := cmd.Bool(flagHTTP)
