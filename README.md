@@ -459,6 +459,21 @@ Additional examples are provided below or inside the `_doc/` folder.
 | `steps`     | `array[Step]`              | ✅ Yes    | -                   | Ordered list of executable steps          |
 | `state-dir` | `string`                   | No       | `/tmp/yafe-<runID>` | Directory for state and output files. Deleted after the run, unless it already existed |
 | `secrets`   | `array[SecretDeclaration]` | No       | `[]`                | Flow-level secrets available to all steps |
+| `tools`     | `array[Tool]`              | No       | `[]`                | Tools the steps need, checked or downloaded before the first step |
+
+### Tool Fields
+
+| Field     | Type      | Required | Default | Description                                                                         |
+|-----------|-----------|----------|---------|-------------------------------------------------------------------------------------|
+| `name`    | `string`  | ✅ Yes    | -       | Command name. Without `url`, the flow fails unless it is in `PATH`                  |
+| `url`     | `string`  | No       | -       | Download URL of the binary or of an archive (`.tar.gz`, `.tgz`, `.tar.bz2`, `.tar`, `.zip`) |
+| `path`    | `string`  | No*      | -       | Path of the binary inside the archive. *Required for archives, not allowed otherwise |
+| `sha256`  | `string`  | No       | -       | Expected SHA-256 of the download                                                    |
+| `retries` | `integer` | No       | `1`     | Download attempts                                                                   |
+
+Downloaded tools are added to the `PATH` of every step. They are stored in `state-dir`, so they are downloaded again
+on each run unless `state-dir` is kept. The container image only runs statically linked downloads: it has no
+`/lib64/ld-linux-x86-64.so.2`, which dynamically linked binaries from other distributions expect.
 
 ### Step Fields
 
