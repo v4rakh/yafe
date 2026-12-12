@@ -81,6 +81,7 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 | `YAFE_CLEANUP_FAILED`              | Retention for failed jobs, `0` keeps them                                               | `720h` (30 days)  |
 | `YAFE_POLL_INTERVAL`               | Queue poll interval                                                                     | `1s`              |
 | `YAFE_WORKERS`                     | Number of jobs to run at the same time                                                  | `1`               |
+| `YAFE_STEP_ENV`                    | Variables steps get from yafe's environment (comma-separated), others are left out      | see below         |
 | `YAFE_SCHEDULES_DIR`               | Schedules directory                                                                     | `/data/schedules` |
 | `YAFE_AUTH_USER`                   | Single user name                                                                        | -                 |
 | `YAFE_AUTH_KEY`                    | Single user bcrypt-hashed key                                                           | -                 |
@@ -540,6 +541,11 @@ a second shell would evaluate the value.
 | `YAFE_OUTPUT`      | File path for writing `key=value` outputs (used with `type: variable`)     |
 | `YAFE_STATE`       | State directory path for storing files (used with `type: file`)            |
 | `YAFE_INPUT_<KEY>` | Job inputs passed via CLI (`-i key=value`) or REST API. Key is uppercased. |
+
+Steps get only these variables from yafe's environment: `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `TZ`, `TMPDIR` and
+`SSL_CERT_FILE`. Others, including yafe's own configuration, are left out. `YAFE_STEP_ENV` (or `--step-env` for `serve`
+and `run`) replaces this list, for example `YAFE_STEP_ENV=PATH,HOME,HTTPS_PROXY`. A step's own `env` and the variables
+above are always set. To give a step a secret from yafe's environment, declare it as a secret with `from: env`.
 
 ### Examples
 

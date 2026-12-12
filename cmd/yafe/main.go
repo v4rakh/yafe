@@ -41,6 +41,7 @@ const (
 	flagCleanupFailed    = "cleanup-failed"
 	flagPollInterval     = "poll-interval"
 	flagWorkers          = "workers"
+	flagStepEnv          = "step-env"
 	flagSocket           = "socket"
 	flagSocketFile       = "socket-file"
 	flagHTTP             = "http"
@@ -117,6 +118,7 @@ const (
 	envCleanupFailed        = "YAFE_CLEANUP_FAILED"
 	envPollInterval         = "YAFE_POLL_INTERVAL"
 	envWorkers              = "YAFE_WORKERS"
+	envStepEnv              = "YAFE_STEP_ENV"
 	envAuthUser             = "YAFE_AUTH_USER"
 	envAuthKey              = "YAFE_AUTH_KEY"
 	envAuthRole             = "YAFE_AUTH_ROLE"
@@ -234,9 +236,18 @@ var schedulesCmd = &cli.Command{
 	},
 }
 
+// stepEnvFlag is shared by run and serve, so a flow gets the same environment in both.
+var stepEnvFlag = &cli.StringSliceFlag{
+	Name:    flagStepEnv,
+	Value:   engine.DefaultStepEnv,
+	Usage:   "names of the environment variables steps get from yafe, others are left out",
+	Sources: cli.EnvVars(envStepEnv),
+}
+
 var runCmd = &cli.Command{
 	Name:  "run",
 	Usage: "run /path/to/flow.yaml directly",
+	Flags: []cli.Flag{stepEnvFlag},
 	Action: func(ctx context.Context, cmd *cli.Command) error {
 		if !cmd.Args().Present() || cmd.Args().Len() < 1 {
 			return cli.Exit(errors.New("args required - try 'run help'"), 1)
@@ -244,6 +255,7 @@ var runCmd = &cli.Command{
 
 		engine.ConfigureLogger(ctx)
 		e := engine.NewEngine()
+		e.StepEnv = cmd.StringSlice(flagStepEnv)
 
 		var err error
 		var flow *engine.Flow
@@ -343,6 +355,7 @@ var serveCmd = &cli.Command{
 			Usage:   "number of jobs to run at the same time",
 			Sources: cli.EnvVars(envWorkers),
 		},
+		stepEnvFlag,
 		// Auth flags
 		&cli.StringFlag{
 			Name:    flagAuthUser,
@@ -663,6 +676,7 @@ var serveCmd = &cli.Command{
 		// Configure logging and initialize engine
 		engine.ConfigureLogger(ctx)
 		e := engine.NewEngine()
+		e.StepEnv = cmd.StringSlice(flagStepEnv)
 
 		// Create worker
 		workerConfig := queue.DefaultWorkerConfig()

@@ -131,16 +131,20 @@ func (s *ShellStep) Execute(ctx context.Context, runID string, state *StateManag
 	} else {
 		cmd.Stdin = os.Stdin
 	}
-	cmd.Env = append(os.Environ(), s.Env...)
+	if state != nil {
+		cmd.Env = slices.Concat(state.env, s.Env)
+	} else {
+		cmd.Env = slices.Clone(s.Env)
+	}
 
 	// Prepend tools directory to PATH
 	if state != nil && state.ToolManager() != nil {
-		tm := state.ToolManager()
-		for i, env := range cmd.Env {
-			if strings.HasPrefix(env, "PATH=") {
-				cmd.Env[i] = "PATH=" + tm.ToolsDir() + string(os.PathListSeparator) + env[5:]
-				break
-			}
+		toolsDir := state.ToolManager().ToolsDir()
+		i := slices.IndexFunc(cmd.Env, func(env string) bool { return strings.HasPrefix(env, "PATH=") })
+		if i < 0 {
+			cmd.Env = append(cmd.Env, "PATH="+toolsDir)
+		} else {
+			cmd.Env[i] = "PATH=" + toolsDir + string(os.PathListSeparator) + cmd.Env[i][5:]
 		}
 	}
 

@@ -508,3 +508,38 @@ steps:
 func writeTestFile(path, content string) error {
 	return os.WriteFile(path, []byte(content), fileMode)
 }
+
+func TestEngine_Run_StepsOnlyGetAllowedVariables(t *testing.T) {
+	t.Setenv("ALLOWED_VAR", "kept")
+	t.Setenv("OTHER_VAR", "other")
+	t.Setenv("YAFE_AUTH_KEY", "auth-key")
+	t.Setenv("DEPLOY_TOKEN", "token-123")
+
+	yamlData := []byte(`
+runs-on: host
+secrets:
+  - name: token
+    from:
+      env: DEPLOY_TOKEN
+steps:
+  - name: check
+    kind: shell
+    env:
+      - STEP_VAR=step
+    cmd: |
+      echo "${ALLOWED_VAR:-unset} ${OTHER_VAR:-unset} ${YAFE_AUTH_KEY:-unset} ${STEP_VAR:-unset} ${YAFE_INPUT_NAME:-unset}"
+      test "${{ secrets.token }}" = token-123
+      test -n "$YAFE_STATE" -a -n "$YAFE_OUTPUT"
+`)
+
+	e := NewEngine()
+	e.StepEnv = []string{"PATH", "ALLOWED_VAR"}
+	flow, err := e.LoadBytes(yamlData)
+	require.NoError(t, err)
+	flow.StateDir = t.TempDir()
+
+	var out bytes.Buffer
+	err = e.Run(context.Background(), flow, WithLogWriter(&out), WithInputs(map[string]string{"name": "in"}))
+	require.NoError(t, err)
+	assert.Equal(t, "kept unset unset step in\n", out.String())
+}

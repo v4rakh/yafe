@@ -37,6 +37,8 @@ in
         Environment variables for yafe. Non-sensitive values go here.
         Secrets (YAFE_AUTH_KEY, etc.) must be
         set via {option}`environmentFiles` so they are not stored in the nix store.
+        Steps of flows only get the variables named in YAFE_STEP_ENV. To pass others to steps,
+        add their names there, or declare them as secrets with `from: env`.
         See [configuration reference](https://git.myservermanager.com/varakh/yafe) for all options.
       '';
     };
@@ -49,6 +51,7 @@ in
         Files containing additional environment variables for yafe.
         Secrets such as YAFE_AUTH_KEY must be provided here
         rather than in {option}`environment` to avoid storing them in the nix store.
+        Steps of flows do not see these variables unless named in YAFE_STEP_ENV.
       '';
     };
   };

@@ -17,6 +17,7 @@ type StateManager struct {
 	runID       string
 	outputs     map[string]map[string]string // step -> output -> value/path
 	inputs      map[string]string            // job inputs as YAFE_INPUT_* env vars
+	env         []string                     // variables steps get from yafe's environment
 	logWriter   io.Writer
 	toolManager *ToolManager
 	created     []string       // paths to remove with all content on cleanup

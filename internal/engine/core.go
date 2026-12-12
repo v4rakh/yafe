@@ -80,12 +80,19 @@ type Executor interface {
 	Run(ctx context.Context, flow *Flow, opts ...RunOption) error
 }
 
-// Engine can load and run a Flow with LoadFromFile or LoadBytes.
-type Engine struct{}
+// DefaultStepEnv lists the variables steps get from yafe's environment by default.
+var DefaultStepEnv = []string{"PATH", "HOME", "USER", "LANG", "LC_ALL", "TZ", "TMPDIR", "SSL_CERT_FILE"}
 
-// NewEngine creates a new engine.
+// Engine can load and run a Flow with LoadFromFile or LoadBytes.
+type Engine struct {
+	// StepEnv lists the variables steps get from yafe's environment. Others, such as yafe's own configuration,
+	// are left out, so flows cannot read them by accident.
+	StepEnv []string
+}
+
+// NewEngine creates a new engine which passes DefaultStepEnv to steps.
 func NewEngine() *Engine {
-	return &Engine{}
+	return &Engine{StepEnv: DefaultStepEnv}
 }
 
 // LoadFromFile loads a Flow from file
@@ -125,6 +132,7 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 
 	// Initialize state manager
 	state := NewStateManager(flow.StateDir, runID)
+	state.env = allowedEnv(e.StepEnv)
 	if options.inputs != nil {
 		state.SetInputs(options.inputs)
 	}
@@ -226,4 +234,15 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 
 	log.Debug().Msg("Flow execution completed")
 	return nil
+}
+
+// allowedEnv returns the variables of yafe's environment which are named in names.
+func allowedEnv(names []string) []string {
+	var env []string
+	for _, name := range names {
+		if value, ok := os.LookupEnv(name); ok {
+			env = append(env, name+"="+value)
+		}
+	}
+	return env
 }
