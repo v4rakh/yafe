@@ -543,3 +543,47 @@ steps:
 	require.NoError(t, err)
 	assert.Equal(t, "kept unset unset step in\n", out.String())
 }
+
+func TestEngine_Run_StoredSecrets(t *testing.T) {
+	yamlData := []byte(`
+runs-on: host
+secrets:
+  - name: token
+    from:
+      store: deploy-token
+steps:
+  - kind: shell
+    cmd: echo "token=${{ secrets.token }}"
+`)
+
+	e := NewEngine()
+	flow, err := e.LoadBytes(yamlData)
+	require.NoError(t, err)
+
+	var out bytes.Buffer
+	err = e.Run(context.Background(), flow, WithLogWriter(&out),
+		WithStoredSecrets(map[string]string{"deploy-token": "s3cret"}))
+	require.NoError(t, err)
+	assert.Equal(t, "token=***\n", out.String())
+
+	err = e.Run(context.Background(), flow, WithLogWriter(&out), WithStoredSecrets(map[string]string{}))
+	require.ErrorIs(t, err, ErrSecretNotGranted)
+
+	err = e.Run(context.Background(), flow, WithLogWriter(&out))
+	require.ErrorIs(t, err, ErrSecretStoreUnavailable)
+}
+
+func TestParseFlow_StoredSecretWithOtherSource(t *testing.T) {
+	_, err := ParseFlow([]byte(`
+runs-on: host
+secrets:
+  - name: token
+    from:
+      store: deploy-token
+      env: TOKEN
+steps:
+  - kind: shell
+    cmd: echo hi
+`))
+	require.ErrorIs(t, err, ErrSecretSourceConflict)
+}

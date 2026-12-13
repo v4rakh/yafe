@@ -117,7 +117,7 @@ func TestAuthConfig(t *testing.T) {
 		srv := setupKeysServer(t)
 		rec := doJSON(t, srv.httpHandler, http.MethodGet, "/api/v1/auth/config", "", "")
 		require.Equal(t, http.StatusOK, rec.Code)
-		assert.JSONEq(t, `{"api_keys":true}`, rec.Body.String())
+		assert.JSONEq(t, `{"api_keys":true,"secrets":false}`, rec.Body.String())
 	})
 
 	t.Run("with OIDC", func(t *testing.T) {
@@ -137,7 +137,7 @@ func TestAuthConfig(t *testing.T) {
 		rec := doJSON(t, srv.httpHandler, http.MethodGet, "/api/v1/auth/config", "", "")
 		require.Equal(t, http.StatusOK, rec.Code)
 		assert.JSONEq(t,
-			`{"api_keys":false,"oidc":{"issuer_url":"`+issuer+`","client_id":"yafe","scopes":"openid"}}`,
+			`{"api_keys":false,"secrets":false,"oidc":{"issuer_url":"`+issuer+`","client_id":"yafe","scopes":"openid"}}`,
 			rec.Body.String())
 
 		// OIDC alone protects HTTP

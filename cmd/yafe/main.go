@@ -25,7 +25,9 @@ import (
 	"git.myservermanager.com/varakh/yafe/internal/queue"
 	"git.myservermanager.com/varakh/yafe/internal/registry"
 	"git.myservermanager.com/varakh/yafe/internal/scheduler"
+	"git.myservermanager.com/varakh/yafe/internal/secrets"
 	"git.myservermanager.com/varakh/yafe/internal/server"
+	"github.com/rs/zerolog/log"
 	"github.com/urfave/cli/v3"
 	"golang.org/x/term"
 )
@@ -73,6 +75,7 @@ const (
 	flagAuthLimitMaxChecks   = "auth-limit-max-checks"
 	flagAuthLimitCheckWait   = "auth-limit-check-wait"
 	flagAuthKeysFile         = "auth-keys-file"
+	flagSecretsFile          = "secrets-file"
 	flagAuthOIDCIssuerURL    = "auth-oidc-issuer-url"
 	flagAuthOIDCClientID     = "auth-oidc-client-id"
 	flagAuthOIDCAudience     = "auth-oidc-audience"
@@ -132,6 +135,8 @@ const (
 	envAuthLimitMaxChecks   = "YAFE_AUTH_LIMIT_MAX_CHECKS"
 	envAuthLimitCheckWait   = "YAFE_AUTH_LIMIT_CHECK_WAIT"
 	envAuthKeysFile         = "YAFE_AUTH_KEYS_FILE"
+	envSecretsFile          = "YAFE_SECRETS_FILE" //nolint:gosec
+	envSecretsKey           = "YAFE_SECRETS_KEY"  //nolint:gosec
 	envAuthOIDCIssuerURL    = "YAFE_AUTH_OIDC_ISSUER_URL"
 	envAuthOIDCClientID     = "YAFE_AUTH_OIDC_CLIENT_ID"
 	envAuthOIDCAudience     = "YAFE_AUTH_OIDC_AUDIENCE"
@@ -428,6 +433,11 @@ var serveCmd = &cli.Command{
 			Sources: cli.EnvVars(envAuthKeysFile),
 		},
 		&cli.StringFlag{
+			Name:    flagSecretsFile,
+			Usage:   "file storing the secret store, only used with $" + envSecretsKey + " (default: $XDG_STATE_HOME/yafe/secrets.json)",
+			Sources: cli.EnvVars(envSecretsFile),
+		},
+		&cli.StringFlag{
 			Name:    flagAuthOIDCIssuerURL,
 			Usage:   "OpenID Connect issuer URL, enables signing in at an identity provider",
 			Sources: cli.EnvVars(envAuthOIDCIssuerURL),
@@ -623,9 +633,37 @@ var serveCmd = &cli.Command{
 			}
 		}
 
+		// Only an environment variable: steps can read the command line, but not yafe's environment
+		var secretManager *secrets.Manager
+		secretsFile := cmp.Or(cmd.String(flagSecretsFile), filepath.Join(stateHome, "yafe", "secrets.json"))
+		if rawKey, ok := os.LookupEnv(envSecretsKey); ok {
+			_ = os.Unsetenv(envSecretsKey)
+			key, err := secrets.ParseKey(rawKey)
+			if err != nil {
+				return cli.Exit(fmt.Errorf("invalid $%s: %w", envSecretsKey, err), 1)
+			}
+			fileStore, err := secrets.NewFileStore(secretsFile)
+			if err != nil {
+				return cli.Exit(fmt.Errorf("failed to load secrets: %w", err), 1)
+			}
+			if secretManager, err = secrets.NewManager(ctx, fileStore, key); err != nil {
+				return cli.Exit(fmt.Errorf("failed to load secrets: %w", err), 1)
+			}
+		} else if _, err := os.Stat(secretsFile); err == nil {
+			// Without the store, nothing guards the flows its grants name
+			return cli.Exit(fmt.Errorf("$%s not set, but %s exists: set the key, or delete the file to disable the secret store",
+				envSecretsKey, secretsFile), 1)
+		}
+
 		// Warn if auth required but no authenticator configured
 		if (socketAuth || httpAuth) && authenticator == nil {
 			return cli.Exit(errors.New("auth required but no authenticator configured (use --auth-file, --auth-user or --auth-oidc-issuer-url)"), 1)
+		}
+
+		// Steps can reach the listeners, and without auth they could grant themselves secrets
+		if secretManager != nil && ((socketEnabled && !socketAuth) || (httpEnabled && authenticator == nil)) {
+			return cli.Exit(fmt.Errorf("the secret store requires auth on every listener: use --%s with the socket, and credentials with HTTP",
+				flagSocketAuth), 1)
 		}
 
 		maxBodySize := cmd.Int64(flagHTTPMaxBodySize)
@@ -675,6 +713,9 @@ var serveCmd = &cli.Command{
 
 		// Configure logging and initialize engine
 		engine.ConfigureLogger(ctx)
+		if secretManager == nil {
+			log.Warn().Msgf("$%s not set, secret store disabled", envSecretsKey)
+		}
 		e := engine.NewEngine()
 		e.StepEnv = cmd.StringSlice(flagStepEnv)
 
@@ -682,6 +723,9 @@ var serveCmd = &cli.Command{
 		workerConfig := queue.DefaultWorkerConfig()
 		workerConfig.PollInterval = pollInterval
 		workerConfig.Workers = workers
+		if secretManager != nil {
+			workerConfig.Secrets = secretManager.ForFlow
+		}
 		w := queue.NewWorker(q, reg, e, workerConfig)
 
 		// Create server with embedded frontend
@@ -695,6 +739,7 @@ var serveCmd = &cli.Command{
 			Auth:         authenticator,
 			OIDC:         oidcVerifier,
 			Keys:         keyStore,
+			Secrets:      secretManager,
 			LoginLimits:  loginLimits,
 			SecurityHeaders: server.SecurityHeadersConfig{
 				CspEnabled:            cmd.Bool(flagShCspEnabled),

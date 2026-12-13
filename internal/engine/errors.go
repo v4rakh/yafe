@@ -33,11 +33,14 @@ var (
 
 // Secret errors
 var (
-	ErrSecretNotFound    = errors.New("secret not found")
-	ErrSecretSourceEmpty = errors.New("secret source not specified")
-	ErrSecretEnvNotSet   = errors.New("secret environment variable not set")
-	ErrSecretFileRead    = errors.New("secret file read failed")
-	ErrDuplicateSecret   = errors.New("duplicate secret name")
+	ErrSecretNotFound         = errors.New("secret not found")
+	ErrSecretSourceEmpty      = errors.New("secret source not specified")
+	ErrSecretEnvNotSet        = errors.New("secret environment variable not set")
+	ErrSecretFileRead         = errors.New("secret file read failed")
+	ErrSecretNotGranted       = errors.New("secret not in the store or not granted to this flow")
+	ErrSecretStoreUnavailable = errors.New("secret store not available, it needs yafe serve with YAFE_SECRETS_KEY")
+	ErrSecretSourceConflict   = errors.New("secret store can't be combined with env or file")
+	ErrDuplicateSecret        = errors.New("duplicate secret name")
 )
 
 // Tool errors

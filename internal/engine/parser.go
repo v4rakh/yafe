@@ -225,8 +225,12 @@ func validateSecrets(scope string, secrets []SecretDeclaration) error {
 		}
 		seen[secret.Name] = true
 
-		if secret.From.Env == "" && secret.From.File == "" {
+		from := secret.From
+		if from.Env == "" && from.File == "" && from.Store == "" {
 			return fmt.Errorf("%w: %s secret %q", ErrSecretSourceEmpty, scope, secret.Name)
+		}
+		if from.Store != "" && (from.Env != "" || from.File != "") {
+			return fmt.Errorf("%w: %s secret %q", ErrSecretSourceConflict, scope, secret.Name)
 		}
 	}
 	return nil

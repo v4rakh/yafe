@@ -2,5 +2,5 @@
 
 package auth
 
-// ENUM(jobs:read, jobs:write, flows:read, flows:write, schedules:read, schedules:write, keys:read, keys:write)
+// ENUM(jobs:read, jobs:write, flows:read, flows:write, schedules:read, schedules:write, keys:read, keys:write, secrets:read, secrets:use, secrets:write)
 type Role string

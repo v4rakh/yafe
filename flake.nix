@@ -112,6 +112,7 @@
                 "YAFE_FLOWS_DIR=/data/flows"
                 "YAFE_SCHEDULES_DIR=/data/schedules"
                 "YAFE_AUTH_KEYS_FILE=/data/keys.json"
+                "YAFE_SECRETS_FILE=/data/secrets.json"
                 "SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
               ];
               ExposedPorts = {

@@ -28,6 +28,12 @@ const (
 	RoleKeysread Role = "keys:read"
 	// RoleKeyswrite is a Role of type keys:write.
 	RoleKeyswrite Role = "keys:write"
+	// RoleSecretsread is a Role of type secrets:read.
+	RoleSecretsread Role = "secrets:read"
+	// RoleSecretsuse is a Role of type secrets:use.
+	RoleSecretsuse Role = "secrets:use"
+	// RoleSecretswrite is a Role of type secrets:write.
+	RoleSecretswrite Role = "secrets:write"
 )
 
 var ErrInvalidRole = fmt.Errorf("not a valid Role, try [%s]", strings.Join(_RoleNames, ", "))
@@ -41,6 +47,9 @@ var _RoleNames = []string{
 	string(RoleScheduleswrite),
 	string(RoleKeysread),
 	string(RoleKeyswrite),
+	string(RoleSecretsread),
+	string(RoleSecretsuse),
+	string(RoleSecretswrite),
 }
 
 // RoleNames returns a list of possible string values of Role.
@@ -61,6 +70,9 @@ func RoleValues() []Role {
 		RoleScheduleswrite,
 		RoleKeysread,
 		RoleKeyswrite,
+		RoleSecretsread,
+		RoleSecretsuse,
+		RoleSecretswrite,
 	}
 }
 
@@ -85,6 +97,9 @@ var _RoleValue = map[string]Role{
 	"schedules:write": RoleScheduleswrite,
 	"keys:read":       RoleKeysread,
 	"keys:write":      RoleKeyswrite,
+	"secrets:read":    RoleSecretsread,
+	"secrets:use":     RoleSecretsuse,
+	"secrets:write":   RoleSecretswrite,
 }
 
 // ParseRole attempts to convert a string to a Role.

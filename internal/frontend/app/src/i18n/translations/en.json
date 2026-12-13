@@ -141,6 +141,11 @@
       "schedules": {
         "read": "See schedules",
         "write": "Create, change, delete, enable and disable schedules"
+      },
+      "secrets": {
+        "read": "See stored secrets and the flows they are granted to, never their values",
+        "use": "Change flows which are granted a secret, which lets them read its value",
+        "write": "Create, change and delete secrets and their flows, includes secrets:use"
       }
     },
     "roles": "Roles",
@@ -191,6 +196,29 @@
       "nameRequired": "Please enter a schedule name",
       "typeRequired": "Please select a type"
     }
+  },
+  "secrets": {
+    "empty": "No secrets",
+    "flows": "Granted to flows",
+    "flowsHint": "Only these flows can use the secret, with `from: store` and its name. Changing them requires secrets:write, changing these flows requires secrets:use.",
+    "help": "Secrets are stored encrypted by yafe and given only to the flows they are granted to. A value is never shown again once saved.",
+    "nameHint": "Flows refer to the secret by this name. It can't be changed later.",
+    "noFlows": "No flows",
+    "secrets": "Secrets",
+    "titles": {
+      "create": "Create Secret",
+      "edit": "Edit Secret",
+      "list": "Secrets"
+    },
+    "updated": "Updated",
+    "validation": {
+      "namePattern": "Name can only contain letters, numbers, hyphens, and underscores, up to 100 characters",
+      "nameRequired": "Please enter a name",
+      "valueRequired": "Please enter a value"
+    },
+    "value": "Value",
+    "valueHint": "Not shown again after saving.",
+    "valueKeepHint": "Leave empty to keep the current value."
   },
   "theme": {
     "toggleDark": "Enable dark theme",

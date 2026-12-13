@@ -15,6 +15,7 @@ import (
 type AuthConfigResponse struct {
 	OIDC    *OIDCConfigResponse `json:"oidc,omitempty"`
 	APIKeys bool                `json:"api_keys"`
+	Secrets bool                `json:"secrets"`
 }
 
 // OIDCConfigResponse is what the web interface needs to sign in at the identity provider.
@@ -38,7 +39,7 @@ type CreateAPIKeyResponse struct {
 }
 
 func (s *Server) handleAuthConfig(w http.ResponseWriter, _ *http.Request) {
-	resp := AuthConfigResponse{APIKeys: s.config.Keys != nil}
+	resp := AuthConfigResponse{APIKeys: s.config.Keys != nil, Secrets: s.config.Secrets != nil}
 	if s.config.OIDC != nil {
 		config := s.config.OIDC.Config()
 		resp.OIDC = &OIDCConfigResponse{IssuerURL: config.IssuerURL, ClientID: config.ClientID, Scopes: config.Scopes}

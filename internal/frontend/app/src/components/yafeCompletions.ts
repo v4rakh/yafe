@@ -36,7 +36,8 @@ const secretDeclarationCompletions: CompletionItem[] = [
 
 const secretSourceCompletions: CompletionItem[] = [
 	{ label: 'env', info: 'Environment variable containing the secret' },
-	{ label: 'file', info: 'File path containing the secret' }
+	{ label: 'file', info: 'File path containing the secret' },
+	{ label: 'store', info: 'Name of a secret in the secret store granted to this flow' }
 ];
 
 const valueCompletions: Record<string, CompletionItem[]> = {

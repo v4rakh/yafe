@@ -200,6 +200,152 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/v1/secrets:
+    get:
+      summary: List secrets
+      description: |
+        Returns the stored secrets and the flows they are granted to, never their values. Only available when yafe
+        runs with `YAFE_SECRETS_KEY`. Requires `secrets:read`.
+      operationId: listSecrets
+      tags:
+        - Secrets
+      responses:
+        '200':
+          description: Secrets, sorted by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Secret'
+        '403':
+          description: Missing role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    post:
+      summary: Create a secret
+      description: Requires `secrets:write`.
+      operationId: createSecret
+      tags:
+        - Secrets
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SecretRequest'
+      responses:
+        '201':
+          description: Secret created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Secret'
+        '400':
+          description: Invalid name, value or flow name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Missing role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Secret already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/secrets/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      summary: Get a secret
+      description: Returns the secret without its value. Requires `secrets:read`.
+      operationId: getSecret
+      tags:
+        - Secrets
+      responses:
+        '200':
+          description: Secret
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Secret'
+        '404':
+          description: Secret not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    put:
+      summary: Update a secret
+      description: |
+        Replaces the flows granted the secret, and its value when `value` is given. `name` is ignored, secrets can't be
+        renamed. Requires `secrets:write`.
+      operationId: updateSecret
+      tags:
+        - Secrets
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SecretRequest'
+      responses:
+        '200':
+          description: Secret updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Secret'
+        '400':
+          description: Empty value or invalid flow name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Missing role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Secret not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    delete:
+      summary: Delete a secret
+      description: Requires `secrets:write`.
+      operationId: deleteSecret
+      tags:
+        - Secrets
+      responses:
+        '204':
+          description: Secret deleted
+        '404':
+          description: Secret not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /api/v1/jobs:
     post:
       summary: Enqueue a new job
@@ -502,6 +648,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Missing role, or the flow is granted stored secrets and the user lacks `secrets:use`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '413':
           description: Request body too large
           content:
@@ -753,6 +905,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Missing role, or the flow is granted stored secrets and the user lacks `secrets:use`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '413':
           description: Request body too large
           content:
@@ -884,6 +1042,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Missing role, or the flow is granted stored secrets and the user lacks `secrets:use`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Schedule not found
           content:
@@ -928,17 +1092,24 @@ components:
         - "schedules:write"
         - "keys:read"
         - "keys:write"
+        - "secrets:read"
+        - "secrets:use"
+        - "secrets:write"
 
     AuthConfigResponse:
       type: object
       required:
         - api_keys
+        - secrets
       properties:
         oidc:
           $ref: '#/components/schemas/OIDCConfig'
         api_keys:
           type: boolean
           description: Whether API keys can be managed at runtime
+        secrets:
+          type: boolean
+          description: Whether the secret store is available
 
     OIDCConfig:
       type: object
@@ -1016,6 +1187,49 @@ components:
               type: string
               description: The API key to send as X-Api-Key, only shown once
               example: "yafe_3f2a9c0d1b4e5f67_..."
+
+    Secret:
+      type: object
+      required:
+        - name
+        - flows
+        - created_by
+        - created_at
+        - updated_at
+      properties:
+        name:
+          type: string
+          example: "deploy-token"
+        flows:
+          type: array
+          description: "Flows which may use the secret with `from: store`"
+          items:
+            type: string
+        created_by:
+          type: string
+          description: User who created the secret, empty when created without authentication
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    SecretRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          pattern: '^[a-zA-Z0-9_-]{1,100}$'
+          description: Required to create, ignored on update
+        value:
+          type: string
+          minLength: 1
+          description: Required to create. On update, the value is kept when missing.
+        flows:
+          type: array
+          items:
+            type: string
 
     ProfileResponse:
       type: object
@@ -1335,3 +1549,5 @@ tags:
     description: Flow definition management operations
   - name: Schedules
     description: Schedule management operations for automated job triggers
+  - name: Secrets
+    description: Secrets stored by yafe and granted to flows

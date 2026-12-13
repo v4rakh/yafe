@@ -18,6 +18,7 @@ type RunOption func(*runOptions)
 type runOptions struct {
 	logWriter io.Writer
 	inputs    map[string]string
+	stored    map[string]string
 }
 
 // WithLogWriter sets the writer for step stdout/stderr output.
@@ -32,6 +33,14 @@ func WithLogWriter(w io.Writer) RunOption {
 func WithInputs(inputs map[string]string) RunOption {
 	return func(o *runOptions) {
 		o.inputs = inputs
+	}
+}
+
+// WithStoredSecrets sets the values of yafe's secret store which the flow is granted, by name. Secrets declared with
+// `from: store` are looked up here.
+func WithStoredSecrets(values map[string]string) RunOption {
+	return func(o *runOptions) {
+		o.stored = values
 	}
 }
 
@@ -159,6 +168,7 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 
 	// Load flow-level secrets
 	flowSecrets := NewSecretManager()
+	flowSecrets.stored = options.stored
 	if err := flowSecrets.Load(flow.Secrets); err != nil {
 		return fmt.Errorf("loading flow secrets: %w", err)
 	}

@@ -102,6 +102,62 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/secrets': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List secrets
+		 * @description Returns the stored secrets and the flows they are granted to, never their values. Only available when yafe
+		 *     runs with `YAFE_SECRETS_KEY`. Requires `secrets:read`.
+		 */
+		get: operations['listSecrets'];
+		put?: never;
+		/**
+		 * Create a secret
+		 * @description Requires `secrets:write`.
+		 */
+		post: operations['createSecret'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/secrets/{name}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				name: string;
+			};
+			cookie?: never;
+		};
+		/**
+		 * Get a secret
+		 * @description Returns the secret without its value. Requires `secrets:read`.
+		 */
+		get: operations['getSecret'];
+		/**
+		 * Update a secret
+		 * @description Replaces the flows granted the secret, and its value when `value` is given. `name` is ignored, secrets can't be
+		 *     renamed. Requires `secrets:write`.
+		 */
+		put: operations['updateSecret'];
+		post?: never;
+		/**
+		 * Delete a secret
+		 * @description Requires `secrets:write`.
+		 */
+		delete: operations['deleteSecret'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/jobs': {
 		parameters: {
 			query?: never;
@@ -343,11 +399,16 @@ export interface components {
 			| 'schedules:read'
 			| 'schedules:write'
 			| 'keys:read'
-			| 'keys:write';
+			| 'keys:write'
+			| 'secrets:read'
+			| 'secrets:use'
+			| 'secrets:write';
 		AuthConfigResponse: {
 			oidc?: components['schemas']['OIDCConfig'];
 			/** @description Whether API keys can be managed at runtime */
 			api_keys: boolean;
+			/** @description Whether the secret store is available */
+			secrets: boolean;
 		};
 		/** @description Present when signing in at an identity provider is enabled */
 		OIDCConfig: {
@@ -389,6 +450,25 @@ export interface components {
 			 * @example yafe_3f2a9c0d1b4e5f67_...
 			 */
 			key: string;
+		};
+		Secret: {
+			/** @example deploy-token */
+			name: string;
+			/** @description Flows which may use the secret with `from: store` */
+			flows: string[];
+			/** @description User who created the secret, empty when created without authentication */
+			created_by: string;
+			/** Format: date-time */
+			created_at: string;
+			/** Format: date-time */
+			updated_at: string;
+		};
+		SecretRequest: {
+			/** @description Required to create, ignored on update */
+			name?: string;
+			/** @description Required to create. On update, the value is kept when missing. */
+			value?: string;
+			flows?: string[];
 		};
 		/** @description Current user's profile. Empty username indicates no authentication required. */
 		ProfileResponse: {
@@ -910,6 +990,199 @@ export interface operations {
 			};
 		};
 	};
+	listSecrets: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Secrets, sorted by name */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Secret'][];
+				};
+			};
+			/** @description Missing role */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+		};
+	};
+	createSecret: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['SecretRequest'];
+			};
+		};
+		responses: {
+			/** @description Secret created */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Secret'];
+				};
+			};
+			/** @description Invalid name, value or flow name */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+			/** @description Missing role */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+			/** @description Secret already exists */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+		};
+	};
+	getSecret: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Secret */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Secret'];
+				};
+			};
+			/** @description Secret not found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+		};
+	};
+	updateSecret: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['SecretRequest'];
+			};
+		};
+		responses: {
+			/** @description Secret updated */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Secret'];
+				};
+			};
+			/** @description Empty value or invalid flow name */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+			/** @description Missing role */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+			/** @description Secret not found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+		};
+	};
+	deleteSecret: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Secret deleted */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Secret not found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+		};
+	};
 	listJobs: {
 		parameters: {
 			query?: {
@@ -1279,6 +1552,15 @@ export interface operations {
 					'application/json': components['schemas']['ErrorResponse'];
 				};
 			};
+			/** @description Missing role, or the flow is granted stored secrets and the user lacks `secrets:use` */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
 			/** @description Request body too large */
 			413: {
 				headers: {
@@ -1613,6 +1895,15 @@ export interface operations {
 					'application/json': components['schemas']['ErrorResponse'];
 				};
 			};
+			/** @description Missing role, or the flow is granted stored secrets and the user lacks `secrets:use` */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
 			/** @description Schedule not found */
 			404: {
 				headers: {
@@ -1786,6 +2077,15 @@ export interface operations {
 			};
 			/** @description Invalid schedule name */
 			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+			/** @description Missing role, or the flow is granted stored secrets and the user lacks `secrets:use` */
+			403: {
 				headers: {
 					[name: string]: unknown;
 				};

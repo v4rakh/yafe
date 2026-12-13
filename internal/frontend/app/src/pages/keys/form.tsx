@@ -14,7 +14,10 @@ const allRoles: Role[] = [
 	'schedules:read',
 	'schedules:write',
 	'keys:read',
-	'keys:write'
+	'keys:write',
+	'secrets:read',
+	'secrets:use',
+	'secrets:write'
 ];
 
 // i18next splits keys at ':', so jobs:read is looked up as roleDescriptions.jobs.read

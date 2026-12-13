@@ -39,7 +39,10 @@
         { "name": "schedules:read" },
         { "name": "schedules:write" },
         { "name": "keys:read" },
-        { "name": "keys:write" }
+        { "name": "keys:write" },
+        { "name": "secrets:read" },
+        { "name": "secrets:use" },
+        { "name": "secrets:write" }
       ]
     }
   },
@@ -52,7 +55,7 @@
       "firstName": "Alice",
       "lastName": "Admin",
       "credentials": [{ "type": "password", "value": "alice", "temporary": false }],
-      "clientRoles": { "yafe": ["jobs:read", "jobs:write", "flows:read", "flows:write", "schedules:read", "schedules:write", "keys:read", "keys:write"] }
+      "clientRoles": { "yafe": ["jobs:read", "jobs:write", "flows:read", "flows:write", "schedules:read", "schedules:write", "keys:read", "keys:write", "secrets:read", "secrets:use", "secrets:write"] }
     },
     {
       "username": "bob",

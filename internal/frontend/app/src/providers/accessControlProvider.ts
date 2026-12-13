@@ -6,7 +6,8 @@ const resourceRoleMap: Record<string, string> = {
 	jobs: 'jobs:read',
 	flows: 'flows:read',
 	schedules: 'schedules:read',
-	keys: 'keys:read'
+	keys: 'keys:read',
+	secrets: 'secrets:read'
 };
 
 const writeActions = new Set(['create', 'edit', 'delete']);

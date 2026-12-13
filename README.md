@@ -90,6 +90,8 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 | `YAFE_AUTH_SOCKET`                 | Require auth for Unix socket                                                            | `false`           |
 | `YAFE_AUTH_HTTP`                   | Require auth for HTTP. Always on when any credentials are configured                    | `false`           |
 | `YAFE_AUTH_KEYS_FILE`              | File storing the API keys managed at runtime                                            | `/data/keys.json` |
+| `YAFE_SECRETS_KEY`                 | Key of the [secret store](#secret-store), base64 of 32 bytes, environment only          | -                 |
+| `YAFE_SECRETS_FILE`                | File storing the secret store                                                           | `/data/secrets.json` |
 | `YAFE_AUTH_OIDC_ISSUER_URL`        | OpenID Connect issuer URL, enables single sign-on                                       | -                 |
 | `YAFE_AUTH_OIDC_CLIENT_ID`         | Client ID the web interface signs in with, required with an issuer                      | -                 |
 | `YAFE_AUTH_OIDC_AUDIENCE`          | Value expected in the `aud` claim of access tokens                                      | client ID         |
@@ -213,6 +215,9 @@ yafe may use a half-written file for up to 5 seconds.
 | `schedules:write` | Create, update, delete, enable/disable schedules |
 | `keys:read`       | List API keys managed at runtime                 |
 | `keys:write`      | Create, update and revoke API keys               |
+| `secrets:read`    | List secrets and their flows, never values       |
+| `secrets:use`     | Change flows granted a secret, and so read it    |
+| `secrets:write`   | Manage secrets and grants, includes secrets:use  |
 
 **Starting the daemon with authentication:**
 
@@ -336,6 +341,58 @@ yafe jobs list
 # Via flag
 yafe --api-key mysecretkey jobs list
 ```
+
+### Secret Store
+
+yafe can store secrets itself, so they can be added and changed at runtime instead of through its environment. Start
+yafe with an encryption key, which enables the secret store in the web interface and at `/api/v1/secrets`:
+
+```shell
+export YAFE_SECRETS_KEY=$(openssl rand -base64 32)
+yafe serve
+```
+
+Keep the key safe: without it, the stored secrets can't be read, and there is no way to change it. To use a new key,
+start with a new `YAFE_SECRETS_FILE` and add the secrets again. yafe doesn't start with a wrong key, or without one
+while `YAFE_SECRETS_FILE` exists, because its grants would no longer be guarded. Every listener must require auth
+(`YAFE_AUTH_SOCKET` for the socket, credentials for HTTP), otherwise steps could grant themselves secrets through the
+API. The key is only
+accepted as environment variable, because steps can read yafe's command line. Secrets are stored AES-GCM encrypted in
+`YAFE_SECRETS_FILE`.
+
+Add a secret in the web interface or with the API, and grant it to the flows which may use it. Flows don't need to
+exist yet:
+
+```shell
+curl -X POST http://localhost:8080/api/v1/secrets -H "X-Api-Key: $KEY" \
+  -d '{"name": "deploy-token", "value": "s3cret", "flows": ["deploy"]}'
+```
+
+A flow uses it with `from: store`, see [the example](_doc/examples/16_secrets_store.yaml):
+
+```yaml
+runs-on: host
+secrets:
+    -   name: token
+        from:
+            store: deploy-token
+steps:
+    -   kind: shell
+        cmd: curl -H "Authorization: Bearer ${{ secrets.token }}" https://example.com/deploy
+```
+
+A job of a flow which isn't granted the secret fails. `yafe run` can't use stored secrets. Values are never shown again
+after they are saved, and are masked in job logs like other secrets. Renaming a flow keeps its grants, deleting it
+removes them.
+
+Users with `secrets:write` manage secrets and which flows they are granted to. Changing, renaming or deleting a flow
+which is granted a secret requires `secrets:use` (or `secrets:write`) in the API and the web interface. This includes
+names without a flow yet. `secrets:use` is for flow authors
+who shouldn't manage secrets, but it lets them read every granted secret through the flows they change.
+
+Steps run as the same user as yafe, so a flow author can still read and write files yafe can, such as the logs of
+other jobs. A step can also rewrite the file of a granted flow, which gets around the check above. Only grant secrets
+when every user with `flows:write` is trusted with them.
 
 ### Container
 
@@ -511,12 +568,13 @@ it and redirect its output (`setsid my-command > /tmp/my.log 2>&1 &`). This does
 
 ### SecretSource Fields
 
-| Field  | Type     | Required | Default | Description                                           |
-|--------|----------|----------|---------|-------------------------------------------------------|
-| `env`  | `string` | No*      | -       | Environment variable name. Takes precedence over file |
-| `file` | `string` | No*      | -       | File path (whitespace trimmed). Fallback if env unset |
+| Field   | Type     | Required | Default | Description                                                         |
+|---------|----------|----------|---------|---------------------------------------------------------------------|
+| `env`   | `string` | No*      | -       | Environment variable name. Takes precedence over file               |
+| `file`  | `string` | No*      | -       | File path (whitespace trimmed). Fallback if env unset               |
+| `store` | `string` | No*      | -       | Name in the [secret store](#secret-store), not combined with others |
 
-*At least one of `env` or `file` must be specified.
+*At least one of `env`, `file` or `store` must be specified.
 
 ### Template Syntax
 

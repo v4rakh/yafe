@@ -6,6 +6,7 @@ type Job = components['schemas']['Job'];
 type JobWithStatus = components['schemas']['JobWithStatus'];
 type FlowResponse = components['schemas']['FlowResponse'];
 type ScheduleResponse = components['schemas']['ScheduleResponse'];
+type Secret = components['schemas']['Secret'];
 
 const API_URL = '/api/v1';
 
@@ -98,6 +99,14 @@ export const dataProvider: DataProvider = {
 			return {
 				data: schedules.map((s) => ({ ...s, id: s.name })),
 				total: schedules.length
+			};
+		}
+
+		if (resource === 'secrets') {
+			const secrets = (data as Secret[]) ?? [];
+			return {
+				data: secrets.map((s) => ({ ...s, id: s.name })),
+				total: secrets.length
 			};
 		}
 

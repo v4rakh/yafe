@@ -8,6 +8,7 @@ import { KeyList, KeyCreate, KeyEdit } from './pages/keys';
 import { LoginPage } from './pages/login';
 import { LoginCallbackPage } from './pages/loginCallback';
 import { ScheduleList, ScheduleShow, ScheduleCreate, ScheduleEdit } from './pages/schedules';
+import { SecretList, SecretCreate, SecretEdit } from './pages/secrets';
 import { SessionExpiredPage } from './pages/sessionExpired';
 import { accessControlProvider } from './providers/accessControlProvider';
 import { authProvider } from './providers/authProvider';
@@ -15,7 +16,7 @@ import { dataProvider } from './providers/dataProvider';
 import { useAppNotificationProvider } from './providers/notificationProvider';
 import { getAuthConfig, LOGIN_CALLBACK_PATH, LOGIN_PATH, SESSION_EXPIRED_PATH } from './providers/oidc';
 import { ThemeProvider } from './providers/themeProvider';
-import { CalendarOutlined, ThunderboltOutlined, ApartmentOutlined, KeyOutlined } from '@ant-design/icons';
+import { CalendarOutlined, ThunderboltOutlined, ApartmentOutlined, KeyOutlined, LockOutlined } from '@ant-design/icons';
 import { ThemedLayout, ErrorComponent } from '@refinedev/antd';
 import { Refine, Authenticated } from '@refinedev/core';
 import routerProvider, { UnsavedChangesNotifier, DocumentTitleHandler } from '@refinedev/react-router';
@@ -101,6 +102,17 @@ function RefineApp() {
 						icon: <KeyOutlined />,
 						label: t('keys.keys'),
 						hide: !getAuthConfig().api_keys
+					}
+				},
+				{
+					name: 'secrets',
+					list: '/secrets',
+					create: '/secrets/create',
+					edit: '/secrets/edit/:id',
+					meta: {
+						icon: <LockOutlined />,
+						label: t('secrets.secrets'),
+						hide: !getAuthConfig().secrets
 					}
 				}
 			]}
@@ -251,6 +263,35 @@ function RefineApp() {
 								element={
 									<ProtectedRoute resource="keys" action="edit">
 										<KeyEdit />
+									</ProtectedRoute>
+								}
+							/>
+						</Route>
+					)}
+
+					{getAuthConfig().secrets && (
+						<Route path="/secrets">
+							<Route
+								index
+								element={
+									<ProtectedRoute resource="secrets">
+										<SecretList />
+									</ProtectedRoute>
+								}
+							/>
+							<Route
+								path="create"
+								element={
+									<ProtectedRoute resource="secrets" action="create">
+										<SecretCreate />
+									</ProtectedRoute>
+								}
+							/>
+							<Route
+								path="edit/:id"
+								element={
+									<ProtectedRoute resource="secrets" action="edit">
+										<SecretEdit />
 									</ProtectedRoute>
 								}
 							/>

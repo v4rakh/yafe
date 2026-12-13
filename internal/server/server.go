@@ -21,6 +21,7 @@ import (
 	"git.myservermanager.com/varakh/yafe/internal/queue"
 	"git.myservermanager.com/varakh/yafe/internal/registry"
 	"git.myservermanager.com/varakh/yafe/internal/scheduler"
+	"git.myservermanager.com/varakh/yafe/internal/secrets"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
@@ -62,6 +63,7 @@ type Config struct {
 	Auth       auth.Authenticator // nil = no API keys
 	OIDC       *auth.OIDCVerifier // nil = no single sign-on
 	Keys       *auth.KeyStore     // nil = no API keys managed at runtime, should also be part of Auth
+	Secrets    *secrets.Manager   // nil = no secret store
 
 	// LoginLimits for failed logins, zero values use the defaults
 	LoginLimits auth.LoginLimits
@@ -170,6 +172,20 @@ func (s *Server) buildHandler(authenticator auth.Authenticator, tokens auth.Toke
 			auth.RequireRole(auth.RoleKeyswrite)(http.HandlerFunc(s.handleUpdateKey)))
 		apiMux.Handle("DELETE /api/v1/keys/{id}",
 			auth.RequireRole(auth.RoleKeyswrite)(http.HandlerFunc(s.handleDeleteKey)))
+	}
+
+	// Secret store endpoints
+	if s.config.Secrets != nil {
+		apiMux.Handle("GET /api/v1/secrets",
+			auth.RequireRole(auth.RoleSecretsread)(http.HandlerFunc(s.handleListSecrets)))
+		apiMux.Handle("GET /api/v1/secrets/{name}",
+			auth.RequireRole(auth.RoleSecretsread)(http.HandlerFunc(s.handleGetSecret)))
+		apiMux.Handle("POST /api/v1/secrets",
+			auth.RequireRole(auth.RoleSecretswrite)(http.HandlerFunc(s.handleCreateSecret)))
+		apiMux.Handle("PUT /api/v1/secrets/{name}",
+			auth.RequireRole(auth.RoleSecretswrite)(http.HandlerFunc(s.handleUpdateSecret)))
+		apiMux.Handle("DELETE /api/v1/secrets/{name}",
+			auth.RequireRole(auth.RoleSecretswrite)(http.HandlerFunc(s.handleDeleteSecret)))
 	}
 
 	// Apply auth middleware and access logging to API routes
@@ -646,7 +662,7 @@ func (s *Server) handleAddFlow(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req AddFlowRequest
-	if !s.readJSON(w, r, &req) {
+	if !s.readJSON(w, r, &req) || !s.checkFlowGuard(w, r, flowName) {
 		return
 	}
 
@@ -676,6 +692,10 @@ func (s *Server) handleDeleteFlow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !s.checkFlowGuard(w, r, flowName) {
+		return
+	}
+
 	if err := s.registry.Delete(r.Context(), flowName); err != nil {
 		if errors.Is(err, registry.ErrFlowNotFound) {
 			s.writeError(w, http.StatusNotFound, "flow not found")
@@ -688,6 +708,13 @@ func (s *Server) handleDeleteFlow(w http.ResponseWriter, r *http.Request) {
 		log.Error().Err(err).Msg("Failed to delete flow")
 		s.writeError(w, http.StatusInternalServerError, "failed to delete flow")
 		return
+	}
+
+	// A new flow with the same name must not get the deleted flow's secrets
+	if s.config.Secrets != nil {
+		if err := s.config.Secrets.RemoveFlow(r.Context(), flowName); err != nil {
+			log.Error().Err(err).Str("flow", flowName).Msg("Failed to remove secret grants of deleted flow")
+		}
 	}
 
 	log.Info().Str("flow", flowName).Msg("Flow deleted")
@@ -710,6 +737,9 @@ func (s *Server) handleRenameFlow(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, http.StatusBadRequest, "new_name is required")
 		return
 	}
+	if !s.checkFlowGuard(w, r, oldName, req.NewName) {
+		return
+	}
 
 	if err := s.registry.Rename(r.Context(), oldName, req.NewName); err != nil {
 		if errors.Is(err, registry.ErrFlowNotFound) {
@@ -727,6 +757,12 @@ func (s *Server) handleRenameFlow(w http.ResponseWriter, r *http.Request) {
 		log.Error().Err(err).Msg("Failed to rename flow")
 		s.writeError(w, http.StatusInternalServerError, "failed to rename flow")
 		return
+	}
+
+	if s.config.Secrets != nil {
+		if err := s.config.Secrets.RenameFlow(r.Context(), oldName, req.NewName); err != nil {
+			log.Error().Err(err).Msg("Failed to move secret grants after flow rename")
+		}
 	}
 
 	// Update schedule references if scheduler is configured

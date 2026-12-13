@@ -8,8 +8,9 @@ import (
 
 // SecretSource defines where to read a secret from.
 type SecretSource struct {
-	Env  string `yaml:"env"`  // environment variable name
-	File string `yaml:"file"` // file path
+	Env   string `yaml:"env"`   // environment variable name
+	File  string `yaml:"file"`  // file path
+	Store string `yaml:"store"` // name in yafe's secret store, only for jobs of flows granted the secret
 }
 
 // SecretDeclaration defines a secret requirement.
@@ -21,6 +22,7 @@ type SecretDeclaration struct {
 // SecretManager handles secret resolution and masking.
 type SecretManager struct {
 	secrets map[string]string
+	stored  map[string]string // values of the store granted to the flow, nil = no store
 }
 
 // NewSecretManager creates a new secret manager.
@@ -44,6 +46,17 @@ func (m *SecretManager) Load(declarations []SecretDeclaration) error {
 
 // resolveSecret reads the secret value from its source.
 func (m *SecretManager) resolveSecret(decl SecretDeclaration) (string, error) {
+	if decl.From.Store != "" {
+		if m.stored == nil {
+			return "", fmt.Errorf("%w: %s", ErrSecretStoreUnavailable, decl.From.Store)
+		}
+		value, ok := m.stored[decl.From.Store]
+		if !ok {
+			return "", fmt.Errorf("%w: %s", ErrSecretNotGranted, decl.From.Store)
+		}
+		return value, nil
+	}
+
 	// Try environment variable first
 	if decl.From.Env != "" {
 		value, ok := os.LookupEnv(decl.From.Env)
@@ -103,6 +116,7 @@ func (m *SecretManager) Mask(input string) string {
 // Clone creates a copy of the secret manager.
 func (m *SecretManager) Clone() *SecretManager {
 	clone := NewSecretManager()
+	clone.stored = m.stored
 	for name, value := range m.secrets {
 		clone.secrets[name] = value
 	}
@@ -115,6 +129,7 @@ func (m *SecretManager) Clear() {
 		m.secrets[name] = ""
 	}
 	m.secrets = nil
+	m.stored = nil
 }
 
 // Set sets a secret value directly. Primarily used for testing.

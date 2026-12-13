@@ -34,12 +34,14 @@ function useMenuItemsWithAccess() {
 	const flowsCan = useCan({ resource: 'flows', action: 'list' });
 	const schedulesCan = useCan({ resource: 'schedules', action: 'list' });
 	const keysCan = useCan({ resource: 'keys', action: 'list' });
+	const secretsCan = useCan({ resource: 'secrets', action: 'list' });
 
 	const accessMap: Record<string, boolean> = {
 		jobs: jobsCan.data?.can ?? true,
 		flows: flowsCan.data?.can ?? true,
 		schedules: schedulesCan.data?.can ?? true,
-		keys: keysCan.data?.can ?? true
+		keys: keysCan.data?.can ?? true,
+		secrets: secretsCan.data?.can ?? true
 	};
 
 	const items: MenuItemWithAccess[] = menuItems.map((item) => ({

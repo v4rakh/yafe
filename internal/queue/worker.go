@@ -17,6 +17,8 @@ type WorkerConfig struct {
 	CleanupInterval time.Duration
 	// Workers is how many jobs run at the same time, at least 1
 	Workers int
+	// Secrets returns the stored secrets granted to a flow, by name. nil = no secret store
+	Secrets func(ctx context.Context, flow string) (map[string]string, error)
 }
 
 func DefaultWorkerConfig() WorkerConfig {
@@ -182,7 +184,17 @@ func (w *Worker) processNext(ctx context.Context) (bool, error) {
 	}
 	defer logFile.Close() //nolint:errcheck
 
-	if err := w.engine.Run(ctx, flow, engine.WithLogWriter(logFile), engine.WithInputs(job.Inputs)); err != nil {
+	opts := []engine.RunOption{engine.WithLogWriter(logFile), engine.WithInputs(job.Inputs)}
+	if w.config.Secrets != nil {
+		stored, err := w.config.Secrets(storeCtx, job.Flow)
+		if err != nil {
+			log.Error().Err(err).Str("job_id", job.ID).Msg("Failed to read stored secrets")
+			return true, w.queue.MarkFailed(storeCtx, job, 1, fmt.Sprintf("reading stored secrets: %v", err))
+		}
+		opts = append(opts, engine.WithStoredSecrets(stored))
+	}
+
+	if err := w.engine.Run(ctx, flow, opts...); err != nil {
 		log.Error().Err(err).Str("job_id", job.ID).Msg("Flow execution failed")
 		return true, w.queue.MarkFailed(storeCtx, job, 1, err.Error())
 	}

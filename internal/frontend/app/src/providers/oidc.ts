@@ -7,7 +7,7 @@ export const LOGIN_PATH = '/login';
 export const LOGIN_CALLBACK_PATH = '/login/callback';
 export const SESSION_EXPIRED_PATH = '/session-expired';
 
-let authConfig: AuthConfig = { api_keys: false };
+let authConfig: AuthConfig = { api_keys: false, secrets: false };
 let userManager: UserManager | null = null;
 
 // Signing in depends on it, so it is loaded once before the app renders
