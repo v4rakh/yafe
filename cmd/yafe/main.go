@@ -40,19 +40,22 @@ const (
 	Version = "0.2.0"
 
 	// Serve command flags
-	flagQueueDir         = "queue-dir"
-	flagFlowsDir         = "flows-dir"
-	flagCleanupDone      = "cleanup-done"
-	flagCleanupFailed    = "cleanup-failed"
-	flagPollInterval     = "poll-interval"
-	flagWorkers          = "workers"
-	flagStepEnv          = "step-env"
-	flagSocket           = "socket"
-	flagSocketFile       = "socket-file"
-	flagHTTP             = "http"
-	flagHTTPListen       = "http-listen"
-	flagHTTPAllowedHosts = "http-allowed-hosts"
-	flagHTTPMaxBodySize  = "http-max-body-size"
+	flagQueueDir           = "queue-dir"
+	flagFlowsDir           = "flows-dir"
+	flagCleanupDone        = "cleanup-done"
+	flagCleanupFailed      = "cleanup-failed"
+	flagPollInterval       = "poll-interval"
+	flagWorkers            = "workers"
+	flagStepEnv            = "step-env"
+	flagStepSandbox        = "step-sandbox"
+	flagStepSandboxPaths   = "step-sandbox-paths"
+	flagStepSandboxRWPaths = "step-sandbox-rw-paths"
+	flagSocket             = "socket"
+	flagSocketFile         = "socket-file"
+	flagHTTP               = "http"
+	flagHTTPListen         = "http-listen"
+	flagHTTPAllowedHosts   = "http-allowed-hosts"
+	flagHTTPMaxBodySize    = "http-max-body-size"
 
 	// Client connection flags (for jobs/flows commands)
 	flagClientSocket = "socket"
@@ -125,6 +128,9 @@ const (
 	envPollInterval         = "YAFE_POLL_INTERVAL"
 	envWorkers              = "YAFE_WORKERS"
 	envStepEnv              = "YAFE_STEP_ENV"
+	envStepSandbox          = "YAFE_STEP_SANDBOX"
+	envStepSandboxPaths     = "YAFE_STEP_SANDBOX_PATHS"
+	envStepSandboxRWPaths   = "YAFE_STEP_SANDBOX_RW_PATHS"
 	envAuthUser             = "YAFE_AUTH_USER"
 	envAuthKey              = "YAFE_AUTH_KEY"
 	envAuthRole             = "YAFE_AUTH_ROLE"
@@ -174,6 +180,7 @@ func main() {
 			flowsCmd,
 			schedulesCmd,
 			authCmd,
+			sandboxCmd,
 		},
 	}
 
@@ -363,6 +370,22 @@ var serveCmd = &cli.Command{
 			Sources: cli.EnvVars(envWorkers),
 		},
 		stepEnvFlag,
+		&cli.BoolFlag{
+			Name:    flagStepSandbox,
+			Usage:   "restrict the files steps of jobs can access with Landlock (Linux only)",
+			Sources: cli.EnvVars(envStepSandbox),
+		},
+		&cli.StringSliceFlag{
+			Name:    flagStepSandboxPaths,
+			Value:   engine.DefaultSandboxPaths,
+			Usage:   "directories sandboxed steps can read and execute",
+			Sources: cli.EnvVars(envStepSandboxPaths),
+		},
+		&cli.StringSliceFlag{
+			Name:    flagStepSandboxRWPaths,
+			Usage:   "directories sandboxed steps can also write, besides their state directory",
+			Sources: cli.EnvVars(envStepSandboxRWPaths),
+		},
 		// Auth flags
 		&cli.StringFlag{
 			Name:    flagAuthUser,
@@ -622,8 +645,8 @@ var serveCmd = &cli.Command{
 		}
 
 		var keyManager *auth.KeyManager
+		keysFile := cmp.Or(cmd.String(flagAuthKeysFile), filepath.Join(stateHome, "yafe", "keys.json"))
 		if authenticator != nil || oidcVerifier != nil {
-			keysFile := cmp.Or(cmd.String(flagAuthKeysFile), filepath.Join(stateHome, "yafe", "keys.json"))
 			fileKeyStore, err := auth.NewFileKeyStore(keysFile)
 			if err != nil {
 				return cli.Exit(fmt.Errorf("failed to load API keys: %w", err), 1)
@@ -721,6 +744,29 @@ var serveCmd = &cli.Command{
 		}
 		e := engine.NewEngine()
 		e.StepEnv = cmd.StringSlice(flagStepEnv)
+		if cmd.Bool(flagStepSandbox) {
+			executable, err := os.Executable()
+			if err != nil {
+				return cli.Exit(fmt.Errorf("failed to find yafe's executable for the step sandbox: %w", err), 1)
+			}
+			forbidden := []string{queueDir, flowsDir, schedulesDir, keysFile, secretsFile}
+			if authFile != "" {
+				forbidden = append(forbidden, authFile)
+			}
+			if socketPath != "" {
+				forbidden = append(forbidden, filepath.Dir(socketPath))
+			}
+			e.Sandbox = &engine.Sandbox{
+				Executable: executable,
+				Paths:      cmd.StringSlice(flagStepSandboxPaths),
+				RWPaths:    cmd.StringSlice(flagStepSandboxRWPaths),
+				Forbidden:  forbidden,
+			}
+			if err := e.Sandbox.Check(); err != nil {
+				return cli.Exit(err, 1)
+			}
+			log.Info().Strs("paths", e.Sandbox.Paths).Strs("rw_paths", e.Sandbox.RWPaths).Msg("Step sandbox enabled")
+		}
 
 		// Create worker
 		workerConfig := queue.DefaultWorkerConfig()
@@ -1641,5 +1687,15 @@ var authHashCmd = &cli.Command{
 
 		fmt.Println(string(hash))
 		return nil
+	},
+}
+
+// sandboxCmd runs a step of a job in the step sandbox, see engine.RunSandbox.
+var sandboxCmd = &cli.Command{
+	Name:            engine.SandboxCommand,
+	Hidden:          true,
+	SkipFlagParsing: true,
+	Action: func(_ context.Context, cmd *cli.Command) error {
+		return cli.Exit(engine.RunSandbox(cmd.Args().Slice()), 126)
 	},
 }

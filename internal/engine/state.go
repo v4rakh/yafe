@@ -23,6 +23,7 @@ type StateManager struct {
 	created     []string       // paths to remove with all content on cleanup
 	stepDirs    []string       // created step directories, removed on cleanup if empty
 	processes   *processGroups // nil = processes left running by steps are not stopped
+	sandbox     *sandboxRun    // nil = steps are not sandboxed
 }
 
 // NewStateManager creates a new state manager.

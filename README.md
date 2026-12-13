@@ -84,6 +84,9 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 | `YAFE_POLL_INTERVAL`               | Queue poll interval                                                                     | `1s`              |
 | `YAFE_WORKERS`                     | Number of jobs to run at the same time                                                  | `1`               |
 | `YAFE_STEP_ENV`                    | Variables steps get from yafe's environment (comma-separated), others are left out      | see below         |
+| `YAFE_STEP_SANDBOX`                | Restrict the files steps of jobs can access, see [step sandbox](#step-sandbox)          | `false`           |
+| `YAFE_STEP_SANDBOX_PATHS`          | Directories sandboxed steps can read and execute (comma-separated)                      | see below         |
+| `YAFE_STEP_SANDBOX_RW_PATHS`       | Directories sandboxed steps can also write (comma-separated)                            | -                 |
 | `YAFE_SCHEDULES_DIR`               | Schedules directory                                                                     | `/data/schedules` |
 | `YAFE_AUTH_USER`                   | Single user name                                                                        | -                 |
 | `YAFE_AUTH_KEY`                    | Single user bcrypt-hashed key                                                           | -                 |
@@ -394,7 +397,31 @@ who shouldn't manage secrets, but it lets them read every granted secret through
 
 Steps run as the same user as yafe, so a flow author can still read and write files yafe can, such as the logs of
 other jobs. A step can also rewrite the file of a granted flow, which gets around the check above. Only grant secrets
-when every user with `flows:write` is trusted with them.
+when every user with `flows:write` is trusted with them, or turn on the [step sandbox](#step-sandbox).
+
+### Step Sandbox
+
+By default, steps can access every file yafe can. With `YAFE_STEP_SANDBOX=true`, `serve` restricts the steps of jobs
+with [Landlock](https://docs.kernel.org/userspace-api/landlock.html), which needs Linux 5.13 or newer and no root. yafe
+doesn't start if the kernel doesn't support it. `yafe run` never uses the sandbox.
+
+A sandboxed step can:
+
+- read and execute the directories in `YAFE_STEP_SANDBOX_PATHS`, by default `/bin`, `/sbin`, `/usr`, `/lib`, `/lib32`,
+  `/lib64`, `/etc`, `/opt`, `/nix/store`, `/run/systemd/resolve`, `/dev`, `/proc` and `/sys`
+- write its own `state-dir`, `/dev/null`, and the directories in `YAFE_STEP_SANDBOX_RW_PATHS`
+- use the network
+
+Everything else is denied, including yafe's data (flows, jobs and their logs, API keys, secrets), the home directory,
+`/tmp` and the state directories of other jobs. `TMPDIR` points to `_tmp` in the step's `state-dir`. Steps can't send
+signals to, trace or read the environment of processes outside their own sandbox. Setuid programs such as `sudo` don't
+gain privileges.
+
+yafe refuses paths which overlap its data, and fails jobs whose `state-dir` does. Flows which need more, such as
+`~/.ssh`, `~/.cache` or the Docker socket, need it added to the paths. A writable directory shared by all flows lets
+one flow change what another one runs, for example through a package cache, so add only what is needed.
+
+The sandbox doesn't cover yafe's API: the [secret store](#secret-store) requires auth on every listener for that reason.
 
 ### Container
 

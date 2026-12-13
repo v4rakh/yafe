@@ -97,6 +97,8 @@ type Engine struct {
 	// StepEnv lists the variables steps get from yafe's environment. Others, such as yafe's own configuration,
 	// are left out, so flows cannot read them by accident.
 	StepEnv []string
+	// Sandbox restricts the steps of jobs (runs with WithLogWriter), nil = no sandbox.
+	Sandbox *Sandbox
 }
 
 // NewEngine creates a new engine which passes DefaultStepEnv to steps.
@@ -153,6 +155,16 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 			log.Error().Err(err).Msg("State cleanup failed")
 		}
 	}()
+
+	// Before tools are downloaded into a state directory the sandbox doesn't allow
+	if e.Sandbox != nil && options.logWriter != nil {
+		sandbox, err := e.Sandbox.prepare(state)
+		if err != nil {
+			return err
+		}
+		defer sandbox.dir.Close() //nolint:errcheck
+		state.sandbox = sandbox
+	}
 
 	// Resolve tools before any step execution
 	if len(flow.Tools) > 0 {

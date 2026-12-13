@@ -75,8 +75,16 @@ func (s *ShellStep) Execute(ctx context.Context, runID string, state *StateManag
 		return nil
 	}
 
+	// Sandboxed steps can only read their own state directory
+	var sandbox *sandboxRun
+	scriptDir := ""
+	if state != nil && state.sandbox != nil {
+		sandbox = state.sandbox
+		scriptDir = sandbox.tmpDir
+	}
+
 	prefix := fmt.Sprintf(scriptPrefix, os.Getpid(), runID)
-	scriptFile, err := os.CreateTemp("", prefix+scriptSuffix)
+	scriptFile, err := os.CreateTemp(scriptDir, prefix+scriptSuffix)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrShellStepTempScriptCreation, err)
 	}
@@ -110,8 +118,15 @@ func (s *ShellStep) Execute(ctx context.Context, runID string, state *StateManag
 
 	log.Debug().Msgf("Created temporary shell step script '%s'", scriptPath)
 
+	args := []string{shellShebang, s.Shell, scriptPath}
+	if sandbox != nil {
+		args = slices.Concat(sandbox.args, args)
+	}
 	//gosec:disable G204 G702 -- False positive - shellShebang/shell/scriptPath are trusted variables or explicitly given by user for a step
-	cmd := exec.CommandContext(ctx, shellShebang, s.Shell, scriptPath)
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	if sandbox != nil {
+		cmd.ExtraFiles = []*os.File{sandbox.dir} // sandboxDirFD
+	}
 	if state != nil {
 		cmd.Dir = state.BaseDir()
 		cmd.Stdout = state.LogWriter()
@@ -131,7 +146,9 @@ func (s *ShellStep) Execute(ctx context.Context, runID string, state *StateManag
 	} else {
 		cmd.Stdin = os.Stdin
 	}
-	if state != nil {
+	if sandbox != nil {
+		cmd.Env = slices.Concat(state.env, []string{"TMPDIR=" + sandbox.tmpDir}, s.Env)
+	} else if state != nil {
 		cmd.Env = slices.Concat(state.env, s.Env)
 	} else {
 		cmd.Env = slices.Clone(s.Env)

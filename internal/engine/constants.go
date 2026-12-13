@@ -16,6 +16,7 @@ const (
 	stateDirPrefix = "yafe-"
 	outputsDirName = "_outputs"
 	toolsDirName   = "_tools"
+	tmpDirName     = "_tmp"
 )
 
 // Tool constants
