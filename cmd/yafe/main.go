@@ -619,17 +619,18 @@ var serveCmd = &cli.Command{
 			}
 		}
 
-		var keyStore *auth.KeyStore
+		var keyManager *auth.KeyManager
 		if authenticator != nil || oidcVerifier != nil {
 			keysFile := cmp.Or(cmd.String(flagAuthKeysFile), filepath.Join(stateHome, "yafe", "keys.json"))
-			keyStore, err = auth.NewKeyStore(keysFile)
+			fileKeyStore, err := auth.NewFileKeyStore(keysFile)
 			if err != nil {
 				return cli.Exit(fmt.Errorf("failed to load API keys: %w", err), 1)
 			}
+			keyManager = auth.NewKeyManager(fileKeyStore)
 			if authenticator != nil {
-				authenticator = auth.NewMultiAuthenticator(keyStore, authenticator)
+				authenticator = auth.NewMultiAuthenticator(keyManager, authenticator)
 			} else {
-				authenticator = keyStore
+				authenticator = keyManager
 			}
 		}
 
@@ -738,7 +739,7 @@ var serveCmd = &cli.Command{
 			HTTPAuth:     httpAuth,
 			Auth:         authenticator,
 			OIDC:         oidcVerifier,
-			Keys:         keyStore,
+			Keys:         keyManager,
 			Secrets:      secretManager,
 			LoginLimits:  loginLimits,
 			SecurityHeaders: server.SecurityHeadersConfig{

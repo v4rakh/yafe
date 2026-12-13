@@ -17,8 +17,9 @@ import (
 
 func setupKeysServer(t *testing.T) *Server {
 	t.Helper()
-	store, err := auth.NewKeyStore(filepath.Join(t.TempDir(), "keys.json"))
+	fileStore, err := auth.NewFileKeyStore(filepath.Join(t.TempDir(), "keys.json"))
 	require.NoError(t, err)
+	store := auth.NewKeyManager(fileStore)
 
 	users := &testAuthenticator{users: map[string]*auth.User{
 		"keys-admin":  {Name: "keys-admin", Roles: []auth.Role{auth.RoleKeysread, auth.RoleKeyswrite, auth.RoleJobsread}},

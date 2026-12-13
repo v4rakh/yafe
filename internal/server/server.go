@@ -62,7 +62,7 @@ type Config struct {
 	HTTPAuth   bool               // Require auth for HTTP (always required when Auth is set)
 	Auth       auth.Authenticator // nil = no API keys
 	OIDC       *auth.OIDCVerifier // nil = no single sign-on
-	Keys       *auth.KeyStore     // nil = no API keys managed at runtime, should also be part of Auth
+	Keys       *auth.KeyManager   // nil = no API keys managed at runtime, should also be part of Auth
 	Secrets    *secrets.Manager   // nil = no secret store
 
 	// LoginLimits for failed logins, zero values use the defaults

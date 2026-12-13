@@ -47,12 +47,17 @@ func (s *Server) handleAuthConfig(w http.ResponseWriter, _ *http.Request) {
 	s.writeJSON(w, http.StatusOK, resp)
 }
 
-func (s *Server) handleListKeys(w http.ResponseWriter, _ *http.Request) {
-	s.writeJSON(w, http.StatusOK, s.config.Keys.List())
+func (s *Server) handleListKeys(w http.ResponseWriter, r *http.Request) {
+	keys, err := s.config.Keys.List(r.Context())
+	if err != nil {
+		s.writeKeyError(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, keys)
 }
 
 func (s *Server) handleGetKey(w http.ResponseWriter, r *http.Request) {
-	key, err := s.config.Keys.Get(r.PathValue("id"))
+	key, err := s.config.Keys.Get(r.Context(), r.PathValue("id"))
 	if err != nil {
 		s.writeKeyError(w, err)
 		return
@@ -71,7 +76,7 @@ func (s *Server) handleCreateKey(w http.ResponseWriter, r *http.Request) {
 		createdBy = user.Name
 	}
 
-	key, secret, err := s.config.Keys.Create(req.Name, req.Roles, req.ExpiresAt, createdBy)
+	key, secret, err := s.config.Keys.Create(r.Context(), req.Name, req.Roles, req.ExpiresAt, createdBy)
 	if err != nil {
 		s.writeKeyError(w, err)
 		return
@@ -86,7 +91,7 @@ func (s *Server) handleUpdateKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	key, err := s.config.Keys.Update(r.PathValue("id"), req.Name, req.Roles, req.ExpiresAt)
+	key, err := s.config.Keys.Update(r.Context(), r.PathValue("id"), req.Name, req.Roles, req.ExpiresAt)
 	if err != nil {
 		s.writeKeyError(w, err)
 		return
@@ -97,7 +102,7 @@ func (s *Server) handleUpdateKey(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteKey(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if err := s.config.Keys.Delete(id); err != nil {
+	if err := s.config.Keys.Delete(r.Context(), id); err != nil {
 		s.writeKeyError(w, err)
 		return
 	}

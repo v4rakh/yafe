@@ -13,17 +13,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func newTestKeyStore(t *testing.T) *KeyStore {
+func newTestKeyStore(t *testing.T) *KeyManager {
 	t.Helper()
-	store, err := NewKeyStore(filepath.Join(t.TempDir(), "state", "keys.json"))
-	require.NoError(t, err)
-	return store
+	return newKeyManager(t, filepath.Join(t.TempDir(), "state", "keys.json"))
 }
 
-func TestKeyStore_CreateAndAuthenticate(t *testing.T) {
+func newKeyManager(t *testing.T, path string) *KeyManager {
+	t.Helper()
+	store, err := NewFileKeyStore(path)
+	require.NoError(t, err)
+	return NewKeyManager(store)
+}
+
+func TestKeyManager_CreateAndAuthenticate(t *testing.T) {
 	store := newTestKeyStore(t)
 
-	key, secret, err := store.Create(" deploy ", []Role{RoleJobswrite}, nil, "alice")
+	key, secret, err := store.Create(t.Context(), " deploy ", []Role{RoleJobswrite}, nil, "alice")
 	require.NoError(t, err)
 	assert.Equal(t, "deploy", key.Name)
 	assert.Equal(t, "alice", key.CreatedBy)
@@ -41,11 +46,10 @@ func TestKeyStore_CreateAndAuthenticate(t *testing.T) {
 	assert.Nil(t, store.Authenticate("some-file-key"))
 }
 
-func TestKeyStore_Persists(t *testing.T) {
+func TestKeyManager_Persists(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "keys.json")
-	store, err := NewKeyStore(path)
-	require.NoError(t, err)
-	key, secret, err := store.Create("deploy", nil, nil, "")
+	store := newKeyManager(t, path)
+	key, secret, err := store.Create(t.Context(), "deploy", nil, nil, "")
 	require.NoError(t, err)
 
 	info, err := os.Stat(path)
@@ -55,70 +59,76 @@ func TestKeyStore_Persists(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(data), strings.Split(secret, "_")[2], "the secret must not be stored")
 
-	reloaded, err := NewKeyStore(path)
-	require.NoError(t, err)
-	assert.Equal(t, []APIKey{key}, reloaded.List())
+	reloaded := newKeyManager(t, path)
+	assert.Equal(t, []APIKey{key}, listKeys(t, reloaded))
 	assert.NotNil(t, reloaded.Authenticate(secret))
 }
 
-func TestKeyStore_UpdateAndDelete(t *testing.T) {
+func TestKeyManager_UpdateAndDelete(t *testing.T) {
 	store := newTestKeyStore(t)
-	key, secret, err := store.Create("deploy", []Role{RoleJobsread}, nil, "")
+	key, secret, err := store.Create(t.Context(), "deploy", []Role{RoleJobsread}, nil, "")
 	require.NoError(t, err)
 
-	updated, err := store.Update(key.ID, "renamed", []Role{RoleFlowsread}, nil)
+	updated, err := store.Update(t.Context(), key.ID, "renamed", []Role{RoleFlowsread}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "renamed", updated.Name)
 	assert.Equal(t, key.CreatedAt, updated.CreatedAt)
 	assert.Equal(t, []Role{RoleFlowsread}, store.Authenticate(secret).Roles)
 
-	require.NoError(t, store.Delete(key.ID))
+	require.NoError(t, store.Delete(t.Context(), key.ID))
 	assert.Nil(t, store.Authenticate(secret))
-	assert.ErrorIs(t, store.Delete(key.ID), ErrKeyNotFound)
-	_, err = store.Update(key.ID, "x", nil, nil)
+	assert.ErrorIs(t, store.Delete(t.Context(), key.ID), ErrKeyNotFound)
+	_, err = store.Update(t.Context(), key.ID, "x", nil, nil)
 	assert.ErrorIs(t, err, ErrKeyNotFound)
-	_, err = store.Get(key.ID)
+	_, err = store.Get(t.Context(), key.ID)
 	assert.ErrorIs(t, err, ErrKeyNotFound)
 }
 
-func TestKeyStore_Validation(t *testing.T) {
+func TestKeyManager_Validation(t *testing.T) {
 	store := newTestKeyStore(t)
 	past := time.Now().Add(-time.Minute)
 
-	_, _, err := store.Create(" ", nil, nil, "")
+	_, _, err := store.Create(t.Context(), " ", nil, nil, "")
 	assert.ErrorIs(t, err, ErrInvalidKey)
-	_, _, err = store.Create(strings.Repeat("x", keyNameMaxLength+1), nil, nil, "")
+	_, _, err = store.Create(t.Context(), strings.Repeat("x", keyNameMaxLength+1), nil, nil, "")
 	assert.ErrorIs(t, err, ErrInvalidKey)
-	_, _, err = store.Create("deploy", []Role{"jobs:admin"}, nil, "")
+	_, _, err = store.Create(t.Context(), "deploy", []Role{"jobs:admin"}, nil, "")
 	assert.ErrorIs(t, err, ErrInvalidKey)
-	_, _, err = store.Create("deploy", nil, &past, "")
+	_, _, err = store.Create(t.Context(), "deploy", nil, &past, "")
 	assert.ErrorIs(t, err, ErrInvalidKey)
-	assert.Empty(t, store.List())
+	assert.Empty(t, listKeys(t, store))
 }
 
-func TestKeyStore_Expired(t *testing.T) {
+func TestKeyManager_Expired(t *testing.T) {
 	store := newTestKeyStore(t)
 	future := time.Now().Add(time.Hour)
-	key, secret, err := store.Create("deploy", nil, &future, "")
+	key, secret, err := store.Create(t.Context(), "deploy", nil, &future, "")
 	require.NoError(t, err)
 	require.NotNil(t, store.Authenticate(secret))
 
-	expire(store, key.ID)
+	expire(t, store, key.ID)
 	assert.Nil(t, store.Authenticate(secret))
 }
 
 // expire lets a key expire without counting as a change, as time passing does.
-func expire(store *KeyStore, id string) {
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	expired := *store.keys[id]
+func expire(t *testing.T, m *KeyManager, id string) {
+	t.Helper()
+	key, err := m.store.Get(t.Context(), id)
+	require.NoError(t, err)
 	past := time.Now().Add(-time.Second)
-	expired.ExpiresAt = &past
-	store.keys[id] = &expired
+	key.ExpiresAt = &past
+	require.NoError(t, m.store.Update(t.Context(), key))
+}
+
+func listKeys(t *testing.T, m *KeyManager) []APIKey {
+	t.Helper()
+	keys, err := m.List(t.Context())
+	require.NoError(t, err)
+	return keys
 }
 
 // The limiter caches keys which passed, so it must notice changes and expiry.
-func TestKeyStore_LimiterCache(t *testing.T) {
+func TestKeyManager_LimiterCache(t *testing.T) {
 	fileAuth := newTestFileAuthenticator(t)
 	serve := func(h http.Handler, key string) int {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -127,7 +137,7 @@ func TestKeyStore_LimiterCache(t *testing.T) {
 		h.ServeHTTP(rec, req)
 		return rec.Code
 	}
-	setup := func(t *testing.T) (*KeyStore, http.Handler) {
+	setup := func(t *testing.T) (*KeyManager, http.Handler) {
 		store := newTestKeyStore(t)
 		multi := NewMultiAuthenticator(store, fileAuth)
 		handler := Middleware(multi, nil, true, LoginLimits{})(RequireRole(RoleJobsread)(http.NotFoundHandler()))
@@ -136,21 +146,21 @@ func TestKeyStore_LimiterCache(t *testing.T) {
 
 	t.Run("revoked", func(t *testing.T) {
 		store, handler := setup(t)
-		key, secret, err := store.Create("deploy", []Role{RoleJobsread}, nil, "")
+		key, secret, err := store.Create(t.Context(), "deploy", []Role{RoleJobsread}, nil, "")
 		require.NoError(t, err)
 		require.Equal(t, http.StatusNotFound, serve(handler, secret))
 
-		require.NoError(t, store.Delete(key.ID))
+		require.NoError(t, store.Delete(t.Context(), key.ID))
 		assert.Equal(t, http.StatusUnauthorized, serve(handler, secret))
 	})
 
 	t.Run("roles removed", func(t *testing.T) {
 		store, handler := setup(t)
-		key, secret, err := store.Create("deploy", []Role{RoleJobsread}, nil, "")
+		key, secret, err := store.Create(t.Context(), "deploy", []Role{RoleJobsread}, nil, "")
 		require.NoError(t, err)
 		require.Equal(t, http.StatusNotFound, serve(handler, secret))
 
-		_, err = store.Update(key.ID, "deploy", nil, nil)
+		_, err = store.Update(t.Context(), key.ID, "deploy", nil, nil)
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusForbidden, serve(handler, secret))
 	})

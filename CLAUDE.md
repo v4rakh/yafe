@@ -28,6 +28,7 @@ make build                                 # binary with web interface in bin/
 Path of a job: API or `scheduler` → `queue.Enqueue` → `queue.Worker` → `engine.Run` → job log.
 
 - **Storage** is plain files, there is no database. `registry` stores flows as YAML, `scheduler` and `queue` store JSON. A job's status is the directory its file is in. API input ends up in file names, so validate names before building paths.
+  Each kind of data is behind a store interface (`registry.FlowRegistry`, `queue.JobStore`, `scheduler.Store`, `auth.KeyStore`, `secrets.Store`) with a file implementation. Validation, hashing and encryption stay above it, so another backend only stores records.
 - **`internal/engine`**: `parser.go` decodes YAML into `rawFlow`/`rawStep` and converts these to `Flow`/`Step`, so new fields must be added to both and to the conversion.
 - **Job vs. direct run**: the worker passes `engine.WithLogWriter`, `yafe run` does not. Only with it, output goes through `jobLog` (which masks secrets), steps run in their own session without stdin, and leftover processes are stopped when the flow ends.
 - **Templates**: output references become environment variables, never script text, because outputs can contain untrusted input. Secrets are written into the script.

@@ -2,21 +2,20 @@ package auth
 
 import (
 	"cmp"
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
+
+	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -29,6 +28,7 @@ const (
 
 var (
 	ErrKeyNotFound = errors.New("API key not found")
+	ErrKeyExists   = errors.New("API key already exists")
 	ErrInvalidKey  = errors.New("invalid API key")
 )
 
@@ -42,80 +42,50 @@ type APIKey struct {
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 }
 
-type storedKey struct {
-	APIKey
-	Hash string `json:"hash"` // bcrypt hash of the secret
-}
-
-// KeyStore manages API keys at runtime and stores them in a JSON file.
+// KeyManager creates, changes and checks API keys, which it keeps in a KeyStore.
 // Keys look like yafe_<id>_<secret>, so only the key with that id is checked.
-type KeyStore struct {
-	path       string
-	mu         sync.RWMutex
-	keys       map[string]*storedKey // replaced on every change, never modified
-	generation atomic.Uint64         // counts changes, so caches of users know when to forget them
+type KeyManager struct {
+	store      KeyStore
+	mu         sync.Mutex    // serializes changes which read a key before writing it
+	generation atomic.Uint64 // counts changes, so caches of users know when to forget them
 }
 
-// NewKeyStore loads the keys from path, which doesn't have to exist yet.
-func NewKeyStore(path string) (*KeyStore, error) {
-	s := &KeyStore{path: path, keys: make(map[string]*storedKey)}
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return nil, fmt.Errorf("creating API keys directory: %w", err)
-	}
-
-	//gosec:disable G304 -- Explicitly allowed to use any location
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return s, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("reading API keys: %w", err)
-	}
-
-	var keys []*storedKey
-	if err := json.Unmarshal(data, &keys); err != nil {
-		return nil, fmt.Errorf("parsing API keys: %w", err)
-	}
-	for _, key := range keys {
-		s.keys[key.ID] = key
-	}
-	return s, nil
+// NewKeyManager manages the API keys in store.
+func NewKeyManager(store KeyStore) *KeyManager {
+	return &KeyManager{store: store}
 }
 
 // Generation changes whenever a key is created, changed or deleted.
-func (s *KeyStore) Generation() uint64 {
-	return s.generation.Load()
+func (m *KeyManager) Generation() uint64 {
+	return m.generation.Load()
 }
 
 // List returns all keys, oldest first.
-func (s *KeyStore) List() []APIKey {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	keys := make([]APIKey, 0, len(s.keys))
-	for _, key := range s.keys {
+func (m *KeyManager) List(ctx context.Context) ([]APIKey, error) {
+	stored, err := m.store.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	keys := make([]APIKey, 0, len(stored))
+	for _, key := range stored {
 		keys = append(keys, key.APIKey)
 	}
 	slices.SortFunc(keys, func(a, b APIKey) int {
 		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), strings.Compare(a.ID, b.ID))
 	})
-	return keys
+	return keys, nil
 }
 
 // Get returns the key with id.
-func (s *KeyStore) Get(id string) (APIKey, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	key, found := s.keys[id]
-	if !found {
-		return APIKey{}, ErrKeyNotFound
-	}
-	return key.APIKey, nil
+func (m *KeyManager) Get(ctx context.Context, id string) (APIKey, error) {
+	key, err := m.store.Get(ctx, id)
+	return key.APIKey, err
 }
 
 // Create adds a key and returns it together with the secret key, which is not stored.
-func (s *KeyStore) Create(name string, roles []Role, expiresAt *time.Time, createdBy string) (APIKey, string, error) {
+func (m *KeyManager) Create(ctx context.Context, name string, roles []Role, expiresAt *time.Time, createdBy string) (
+	APIKey, string, error,
+) {
 	name, roles, err := validateKey(name, roles, expiresAt)
 	if err != nil {
 		return APIKey{}, "", err
@@ -133,7 +103,7 @@ func (s *KeyStore) Create(name string, roles []Role, expiresAt *time.Time, creat
 		return APIKey{}, "", err
 	}
 
-	key := &storedKey{
+	key := StoredKey{
 		APIKey: APIKey{
 			ID:        id,
 			Name:      name,
@@ -144,89 +114,48 @@ func (s *KeyStore) Create(name string, roles []Role, expiresAt *time.Time, creat
 		},
 		Hash: string(hash),
 	}
-
-	err = s.change(func(keys map[string]*storedKey) error {
-		keys[id] = key
-		return nil
-	})
-	if err != nil {
+	if err := m.store.Create(ctx, key); err != nil {
 		return APIKey{}, "", err
 	}
+	m.generation.Add(1)
 	return key.APIKey, keyPrefix + id + "_" + secret, nil
 }
 
 // Update changes name, roles and expiry of the key with id.
-func (s *KeyStore) Update(id, name string, roles []Role, expiresAt *time.Time) (APIKey, error) {
+func (m *KeyManager) Update(ctx context.Context, id, name string, roles []Role, expiresAt *time.Time) (APIKey, error) {
 	name, roles, err := validateKey(name, roles, expiresAt)
 	if err != nil {
 		return APIKey{}, err
 	}
 
-	var updated storedKey
-	err = s.change(func(keys map[string]*storedKey) error {
-		key, found := keys[id]
-		if !found {
-			return ErrKeyNotFound
-		}
-		updated = *key
-		updated.Name = name
-		updated.Roles = roles
-		updated.ExpiresAt = expiresAt
-		keys[id] = &updated
-		return nil
-	})
-	return updated.APIKey, err
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	key, err := m.store.Get(ctx, id)
+	if err != nil {
+		return APIKey{}, err
+	}
+	key.Name = name
+	key.Roles = roles
+	key.ExpiresAt = expiresAt
+	if err := m.store.Update(ctx, key); err != nil {
+		return APIKey{}, err
+	}
+	m.generation.Add(1)
+	return key.APIKey, nil
 }
 
 // Delete revokes the key with id.
-func (s *KeyStore) Delete(id string) error {
-	return s.change(func(keys map[string]*storedKey) error {
-		if _, found := keys[id]; !found {
-			return ErrKeyNotFound
-		}
-		delete(keys, id)
-		return nil
-	})
-}
-
-// change applies fn to a copy of the keys, which replaces them once it is written.
-func (s *KeyStore) change(fn func(map[string]*storedKey) error) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	keys := maps.Clone(s.keys)
-	if err := fn(keys); err != nil {
+func (m *KeyManager) Delete(ctx context.Context, id string) error {
+	if err := m.store.Delete(ctx, id); err != nil {
 		return err
 	}
-	if err := s.write(keys); err != nil {
-		return err
-	}
-
-	s.keys = keys
-	s.generation.Add(1)
-	return nil
-}
-
-func (s *KeyStore) write(keys map[string]*storedKey) error {
-	list := slices.SortedFunc(maps.Values(keys), func(a, b *storedKey) int { return strings.Compare(a.ID, b.ID) })
-	data, err := json.MarshalIndent(list, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshaling API keys: %w", err)
-	}
-
-	tmpPath := s.path + ".tmp"
-	if err := os.WriteFile(tmpPath, data, 0600); err != nil {
-		return fmt.Errorf("writing API keys: %w", err)
-	}
-	if err := os.Rename(tmpPath, s.path); err != nil {
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("renaming API keys: %w", err)
-	}
+	m.generation.Add(1)
 	return nil
 }
 
 // Authenticate returns the user of a valid, unexpired key.
-func (s *KeyStore) Authenticate(key string) *User {
+func (m *KeyManager) Authenticate(key string) *User {
 	rest, ok := strings.CutPrefix(key, keyPrefix)
 	if !ok {
 		return nil
@@ -236,10 +165,11 @@ func (s *KeyStore) Authenticate(key string) *User {
 		return nil
 	}
 
-	s.mu.RLock()
-	stored := s.keys[id]
-	s.mu.RUnlock()
-	if stored == nil {
+	stored, err := m.store.Get(context.Background(), id)
+	if err != nil {
+		if !errors.Is(err, ErrKeyNotFound) {
+			log.Error().Err(err).Msg("Failed to read API key")
+		}
 		return nil
 	}
 
