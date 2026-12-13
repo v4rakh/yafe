@@ -61,7 +61,9 @@ Start the daemon to manage flows and jobs via CLI or REST API:
 yafe serve
 ```
 
-The daemon listens on Unix socket (`$XDG_RUNTIME_DIR/yafe/yafe.sock`) and HTTP (`127.0.0.1:8080`) by default.
+The daemon listens on HTTP (`127.0.0.1:8080`) by default. The Unix socket (`$XDG_RUNTIME_DIR/yafe/yafe.sock`) is off
+unless `YAFE_SOCKET_ENABLED` is set, because without `YAFE_AUTH_SOCKET` any process of the same user, steps included,
+can use the full API through it. Clients use the socket if it exists, and `http://127.0.0.1:8080` otherwise.
 
 **Available configuration for daemon mode:**.
 
@@ -229,7 +231,7 @@ yafe serve --auth-file /etc/yafe/auth
 yafe serve --auth-user admin --auth-key '$2a$10$...' --auth-role 'jobs:read,jobs:write,schedules:read'
 
 # Require auth for both HTTP and Unix socket
-yafe serve --auth-file /etc/yafe/auth --auth-socket
+yafe serve --auth-file /etc/yafe/auth --socket --auth-socket
 ```
 
 **Single sign-on (OpenID Connect):**

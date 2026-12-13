@@ -32,6 +32,9 @@ import (
 	"golang.org/x/term"
 )
 
+// defaultHTTPListen is where the daemon listens and clients connect without other settings.
+const defaultHTTPListen = "127.0.0.1:8080"
+
 const (
 	Name    = "YaFE"
 	Version = "0.2.0"
@@ -283,7 +286,6 @@ var serveCmd = &cli.Command{
 		&cli.BoolFlag{
 			Name:    flagSocket,
 			Aliases: []string{"S"},
-			Value:   true,
 			Usage:   "enable Unix socket listener",
 			Sources: cli.EnvVars(envSocketEnabled),
 		},
@@ -301,7 +303,7 @@ var serveCmd = &cli.Command{
 		},
 		&cli.StringFlag{
 			Name:    flagHTTPListen,
-			Value:   "127.0.0.1:8080",
+			Value:   defaultHTTPListen,
 			Usage:   "HTTP listen address (only used when --http is enabled)",
 			Sources: cli.EnvVars(envHTTPListen),
 		},
@@ -1555,6 +1557,10 @@ func newClient(cmd *cli.Command) (*client.Client, error) {
 	socketPath := cmd.String(flagClientSocket)
 	if socketPath == "" {
 		socketPath = defaultSocketPath()
+		// The daemon's socket is off by default, its default HTTP address is not
+		if _, err := os.Stat(socketPath); os.IsNotExist(err) {
+			return client.NewHTTPClient("http://"+defaultHTTPListen, apiKey), nil
+		}
 	}
 
 	// Check socket exists
