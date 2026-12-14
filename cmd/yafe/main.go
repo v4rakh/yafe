@@ -1603,7 +1603,6 @@ func newClient(cmd *cli.Command) (*client.Client, error) {
 	socketPath := cmd.String(flagClientSocket)
 	if socketPath == "" {
 		socketPath = defaultSocketPath()
-		// The daemon's socket is off by default, its default HTTP address is not
 		if _, err := os.Stat(socketPath); os.IsNotExist(err) {
 			return client.NewHTTPClient("http://"+defaultHTTPListen, apiKey), nil
 		}

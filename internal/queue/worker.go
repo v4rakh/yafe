@@ -15,8 +15,7 @@ import (
 type WorkerConfig struct {
 	PollInterval    time.Duration
 	CleanupInterval time.Duration
-	// Workers is how many jobs run at the same time, at least 1
-	Workers int
+	Workers         int
 	// Secrets returns the stored secrets granted to a flow, by name. nil = no secret store
 	Secrets func(ctx context.Context, flow string) (map[string]string, error)
 }
@@ -170,7 +169,6 @@ func (w *Worker) processNext(ctx context.Context) (bool, error) {
 		return true, w.queue.MarkFailed(storeCtx, job, 1, err.Error())
 	}
 
-	// Without state-dir every run gets its own directory
 	if flow.StateDir != "" {
 		mu, _ := w.stateDirs.LoadOrStore(filepath.Clean(flow.StateDir), &sync.Mutex{})
 		mu.(*sync.Mutex).Lock()

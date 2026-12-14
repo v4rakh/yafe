@@ -47,8 +47,8 @@ Create your flow `myflow.yaml`
 ```yaml
 runs-on: host
 steps:
-    -   cmd: echo "Flow execution works!"
-        kind: shell
+    - cmd: echo "Flow execution works!"
+      kind: shell
 ```
 
 Then, run it with `yafe run myflow.yaml`.
@@ -69,60 +69,60 @@ can use the full API through it. Clients use the socket if it exists, and `http:
 
 All of these can also be specified with direct command-line arguments, e.g., `yafe serve --queue-dir=...`.
 
-| Variable                           | Description                                                                             | Default           |
-|------------------------------------|-----------------------------------------------------------------------------------------|-------------------|
-| `YAFE_SOCKET_ENABLED`              | Enable Unix socket listener                                                             | `false`           |
-| `YAFE_SOCKET_FILE`                 | Unix socket path                                                                        | -                 |
-| `YAFE_HTTP_ENABLED`                | Enable HTTP listener                                                                    | `true`            |
-| `YAFE_HTTP_LISTEN`                 | HTTP listen address (`:8080` in the docker image)                                       | `127.0.0.1:8080`  |
-| `YAFE_HTTP_ALLOWED_HOSTS`          | Domains yafe is reachable at (comma-separated), required when using one without auth    | -                 |
-| `YAFE_HTTP_MAX_BODY_SIZE`          | Maximum size of API request bodies in bytes, larger ones get `413`                      | `5242880` (5 MB)  |
-| `YAFE_QUEUE_DIR`                   | Queue directory                                                                         | `/data/queue`     |
-| `YAFE_FLOWS_DIR`                   | Flows directory                                                                         | `/data/flows`     |
-| `YAFE_CLEANUP_DONE`                | Retention for completed jobs, `0` keeps them                                            | `168h` (7 days)   |
-| `YAFE_CLEANUP_FAILED`              | Retention for failed jobs, `0` keeps them                                               | `720h` (30 days)  |
-| `YAFE_POLL_INTERVAL`               | Queue poll interval                                                                     | `1s`              |
-| `YAFE_WORKERS`                     | Number of jobs to run at the same time                                                  | `1`               |
-| `YAFE_STEP_ENV`                    | Variables steps get from yafe's environment (comma-separated), others are left out      | see below         |
-| `YAFE_STEP_SANDBOX`                | Restrict the files steps of jobs can access, see [step sandbox](#step-sandbox)          | `false`           |
-| `YAFE_STEP_SANDBOX_PATHS`          | Directories sandboxed steps can read and execute (comma-separated)                      | see below         |
-| `YAFE_STEP_SANDBOX_RW_PATHS`       | Directories sandboxed steps can also write (comma-separated)                            | -                 |
-| `YAFE_SCHEDULES_DIR`               | Schedules directory                                                                     | `/data/schedules` |
-| `YAFE_AUTH_USER`                   | Single user name                                                                        | -                 |
-| `YAFE_AUTH_KEY`                    | Single user bcrypt-hashed key                                                           | -                 |
-| `YAFE_AUTH_ROLE`                   | Single user roles (comma-separated)                                                     | -                 |
-| `YAFE_AUTH_FILE`                   | Path to auth file                                                                       | -                 |
-| `YAFE_AUTH_SOCKET`                 | Require auth for Unix socket                                                            | `false`           |
-| `YAFE_AUTH_HTTP`                   | Require auth for HTTP. Always on when any credentials are configured                    | `false`           |
-| `YAFE_AUTH_KEYS_FILE`              | File storing the API keys managed at runtime                                            | `/data/keys.json` |
-| `YAFE_SECRETS_KEY`                 | Key of the [secret store](#secret-store), base64 of 32 bytes, environment only          | -                 |
-| `YAFE_SECRETS_FILE`                | File storing the secret store                                                           | `/data/secrets.json` |
-| `YAFE_AUTH_OIDC_ISSUER_URL`        | OpenID Connect issuer URL, enables single sign-on                                       | -                 |
-| `YAFE_AUTH_OIDC_CLIENT_ID`         | Client ID the web interface signs in with, required with an issuer                      | -                 |
-| `YAFE_AUTH_OIDC_AUDIENCE`          | Value expected in the `aud` claim of access tokens                                      | client ID         |
+| Variable                           | Description                                                                             | Default                |
+| ---------------------------------- | --------------------------------------------------------------------------------------- | ---------------------- |
+| `YAFE_SOCKET_ENABLED`              | Enable Unix socket listener                                                             | `false`                |
+| `YAFE_SOCKET_FILE`                 | Unix socket path                                                                        | -                      |
+| `YAFE_HTTP_ENABLED`                | Enable HTTP listener                                                                    | `true`                 |
+| `YAFE_HTTP_LISTEN`                 | HTTP listen address (`:8080` in the docker image)                                       | `127.0.0.1:8080`       |
+| `YAFE_HTTP_ALLOWED_HOSTS`          | Domains yafe is reachable at (comma-separated), required when using one without auth    | -                      |
+| `YAFE_HTTP_MAX_BODY_SIZE`          | Maximum size of API request bodies in bytes, larger ones get `413`                      | `5242880` (5 MB)       |
+| `YAFE_QUEUE_DIR`                   | Queue directory                                                                         | `/data/queue`          |
+| `YAFE_FLOWS_DIR`                   | Flows directory                                                                         | `/data/flows`          |
+| `YAFE_CLEANUP_DONE`                | Retention for completed jobs, `0` keeps them                                            | `168h` (7 days)        |
+| `YAFE_CLEANUP_FAILED`              | Retention for failed jobs, `0` keeps them                                               | `720h` (30 days)       |
+| `YAFE_POLL_INTERVAL`               | Queue poll interval                                                                     | `1s`                   |
+| `YAFE_WORKERS`                     | Number of jobs to run at the same time                                                  | `1`                    |
+| `YAFE_STEP_ENV`                    | Variables steps get from yafe's environment (comma-separated), others are left out      | see below              |
+| `YAFE_STEP_SANDBOX`                | Restrict the files steps of jobs can access, see [step sandbox](#step-sandbox)          | `false`                |
+| `YAFE_STEP_SANDBOX_PATHS`          | Directories sandboxed steps can read and execute (comma-separated)                      | see below              |
+| `YAFE_STEP_SANDBOX_RW_PATHS`       | Directories sandboxed steps can also write (comma-separated)                            | -                      |
+| `YAFE_SCHEDULES_DIR`               | Schedules directory                                                                     | `/data/schedules`      |
+| `YAFE_AUTH_USER`                   | Single user name                                                                        | -                      |
+| `YAFE_AUTH_KEY`                    | Single user bcrypt-hashed key                                                           | -                      |
+| `YAFE_AUTH_ROLE`                   | Single user roles (comma-separated)                                                     | -                      |
+| `YAFE_AUTH_FILE`                   | Path to auth file                                                                       | -                      |
+| `YAFE_AUTH_SOCKET`                 | Require auth for Unix socket                                                            | `false`                |
+| `YAFE_AUTH_HTTP`                   | Require auth for HTTP. Always on when any credentials are configured                    | `false`                |
+| `YAFE_AUTH_KEYS_FILE`              | File storing the API keys managed at runtime                                            | `/data/keys.json`      |
+| `YAFE_SECRETS_KEY`                 | Key of the [secret store](#secret-store), base64 of 32 bytes, environment only          | -                      |
+| `YAFE_SECRETS_FILE`                | File storing the secret store                                                           | `/data/secrets.json`   |
+| `YAFE_AUTH_OIDC_ISSUER_URL`        | OpenID Connect issuer URL, enables single sign-on                                       | -                      |
+| `YAFE_AUTH_OIDC_CLIENT_ID`         | Client ID the web interface signs in with, required with an issuer                      | -                      |
+| `YAFE_AUTH_OIDC_AUDIENCE`          | Value expected in the `aud` claim of access tokens                                      | client ID              |
 | `YAFE_AUTH_OIDC_SCOPES`            | Scopes the web interface requests                                                       | `openid profile email` |
-| `YAFE_AUTH_OIDC_USERNAME_CLAIM`    | Claim shown as user name, falls back to `sub`                                           | `preferred_username` |
-| `YAFE_AUTH_OIDC_ROLES_CLAIM`       | Claim holding the roles, a dotted path reaches nested claims                            | `groups`          |
-| `YAFE_AUTH_OIDC_ROLE_PREFIX`       | Prefix of role names in the roles claim                                                 | `yafe:`           |
-| `YAFE_AUTH_OIDC_DISCOVERY_TIMEOUT` | How long to wait for the identity provider on start                                     | `10s`             |
-| `YAFE_AUTH_TRUSTED_PROXIES`        | Reverse proxy IPs or CIDR ranges (comma-separated), needed to limit logins per client   | -                 |
-| `YAFE_AUTH_LIMIT_MAX_FAILURES`     | Failed logins per client IP before it gets `429`                                        | `5`               |
-| `YAFE_AUTH_LIMIT_WINDOW`           | Time after which failed logins are forgotten                                            | `1m`              |
-| `YAFE_AUTH_LIMIT_MAX_CLIENTS`      | Client IPs with failed logins to track. When full, new IPs get `429`                    | `10000`           |
-| `YAFE_AUTH_LIMIT_MAX_CHECKS`       | API keys checked at the same time, each keeps one CPU core busy                         | `2`               |
-| `YAFE_AUTH_LIMIT_CHECK_WAIT`       | Time a request waits for its API key to be checked before it gets `429`                 | `5s`              |
-| `YAFE_SH_CSP_ENABLED`              | Emit `Content-Security-Policy` header for web interface responses                       | `false`           |
-| `YAFE_SH_CSP_VALUE`                | CSP directive string (defaults to a strict single-origin SPA policy when not set)       | -                 |
-| `YAFE_SH_HSTS_ENABLED`             | Emit `Strict-Transport-Security` header (enable only when end-user connection is HTTPS) | `false`           |
-| `YAFE_SH_HSTS_MAX_AGE`             | HSTS `max-age` duration                                                                 | `8760h`           |
-| `YAFE_SH_HSTS_INCLUDE_SUB_DOMAINS` | Append `; includeSubDomains` to the HSTS header value                                   | `false`           |
-| `YAFE_SH_HSTS_PRELOAD`             | Append `; preload` to the HSTS header value (requires `INCLUDE_SUB_DOMAINS`)            | `false`           |
+| `YAFE_AUTH_OIDC_USERNAME_CLAIM`    | Claim shown as user name, falls back to `sub`                                           | `preferred_username`   |
+| `YAFE_AUTH_OIDC_ROLES_CLAIM`       | Claim holding the roles, a dotted path reaches nested claims                            | `groups`               |
+| `YAFE_AUTH_OIDC_ROLE_PREFIX`       | Prefix of role names in the roles claim                                                 | `yafe:`                |
+| `YAFE_AUTH_OIDC_DISCOVERY_TIMEOUT` | How long to wait for the identity provider on start                                     | `10s`                  |
+| `YAFE_AUTH_TRUSTED_PROXIES`        | Reverse proxy IPs or CIDR ranges (comma-separated), needed to limit logins per client   | -                      |
+| `YAFE_AUTH_LIMIT_MAX_FAILURES`     | Failed logins per client IP before it gets `429`                                        | `5`                    |
+| `YAFE_AUTH_LIMIT_WINDOW`           | Time after which failed logins are forgotten                                            | `1m`                   |
+| `YAFE_AUTH_LIMIT_MAX_CLIENTS`      | Client IPs with failed logins to track. When full, new IPs get `429`                    | `10000`                |
+| `YAFE_AUTH_LIMIT_MAX_CHECKS`       | API keys checked at the same time, each keeps one CPU core busy                         | `2`                    |
+| `YAFE_AUTH_LIMIT_CHECK_WAIT`       | Time a request waits for its API key to be checked before it gets `429`                 | `5s`                   |
+| `YAFE_SH_CSP_ENABLED`              | Emit `Content-Security-Policy` header for web interface responses                       | `false`                |
+| `YAFE_SH_CSP_VALUE`                | CSP directive string (defaults to a strict single-origin SPA policy when not set)       | -                      |
+| `YAFE_SH_HSTS_ENABLED`             | Emit `Strict-Transport-Security` header (enable only when end-user connection is HTTPS) | `false`                |
+| `YAFE_SH_HSTS_MAX_AGE`             | HSTS `max-age` duration                                                                 | `8760h`                |
+| `YAFE_SH_HSTS_INCLUDE_SUB_DOMAINS` | Append `; includeSubDomains` to the HSTS header value                                   | `false`                |
+| `YAFE_SH_HSTS_PRELOAD`             | Append `; preload` to the HSTS header value (requires `INCLUDE_SUB_DOMAINS`)            | `false`                |
 
 Clients run against a started daemon. These can be specified with respective command-line options or with environment
 variables for client calls
 
 | Variable       | Command-line argument | Description                                                   |
-|----------------|-----------------------|---------------------------------------------------------------|
+| -------------- | --------------------- | ------------------------------------------------------------- |
 | `YAFE_SOCKET`  | `--socket` or `-S`    | Unix socket path for daemon communication                     |
 | `YAFE_HTTP`    | `--http` or `-H`      | HTTP URL for daemon communication                             |
 | `YAFE_API_KEY` | `--api-key`           | API key for authentication (only required when daemon uses it |
@@ -179,8 +179,8 @@ yafe jobs enqueue deploy -i environment=prod -i version=1.2.3
 ```yaml
 # In your flow deploy.yaml
 steps:
-    -   cmd: echo "Deploying $YAFE_INPUT_VERSION to $YAFE_INPUT_ENVIRONMENT"
-        kind: shell
+    - cmd: echo "Deploying $YAFE_INPUT_VERSION to $YAFE_INPUT_ENVIRONMENT"
+      kind: shell
 ```
 
 ### Authentication
@@ -211,7 +211,7 @@ yafe may use a half-written file for up to 5 seconds.
 **Available roles:**
 
 | Role              | Permissions                                      |
-|-------------------|--------------------------------------------------|
+| ----------------- | ------------------------------------------------ |
 | `jobs:read`       | List jobs, get a job's details                   |
 | `jobs:write`      | Enqueue and dequeue jobs                         |
 | `flows:read`      | List flows, get a flow's details                 |
@@ -540,23 +540,23 @@ Additional examples are provided below or inside the `_doc/` folder.
 
 ### Top-Level Fields
 
-| Field       | Type                       | Required | Default             | Description                               |
-|-------------|----------------------------|----------|---------------------|-------------------------------------------|
-| `runs-on`   | `string`                   | ✅ Yes    | -                   | Execution environment. Valid: `host`      |
-| `steps`     | `array[Step]`              | ✅ Yes    | -                   | Ordered list of executable steps          |
+| Field       | Type                       | Required | Default             | Description                                                                            |
+| ----------- | -------------------------- | -------- | ------------------- | -------------------------------------------------------------------------------------- |
+| `runs-on`   | `string`                   | ✅ Yes   | -                   | Execution environment. Valid: `host`                                                   |
+| `steps`     | `array[Step]`              | ✅ Yes   | -                   | Ordered list of executable steps                                                       |
 | `state-dir` | `string`                   | No       | `/tmp/yafe-<runID>` | Directory for state and output files. Deleted after the run, unless it already existed |
-| `secrets`   | `array[SecretDeclaration]` | No       | `[]`                | Flow-level secrets available to all steps |
-| `tools`     | `array[Tool]`              | No       | `[]`                | Tools the steps need, checked or downloaded before the first step |
+| `secrets`   | `array[SecretDeclaration]` | No       | `[]`                | Flow-level secrets available to all steps                                              |
+| `tools`     | `array[Tool]`              | No       | `[]`                | Tools the steps need, checked or downloaded before the first step                      |
 
 ### Tool Fields
 
-| Field     | Type      | Required | Default | Description                                                                         |
-|-----------|-----------|----------|---------|-------------------------------------------------------------------------------------|
-| `name`    | `string`  | ✅ Yes    | -       | Command name. Without `url`, the flow fails unless it is in `PATH`                  |
+| Field     | Type      | Required | Default | Description                                                                                 |
+| --------- | --------- | -------- | ------- | ------------------------------------------------------------------------------------------- |
+| `name`    | `string`  | ✅ Yes   | -       | Command name. Without `url`, the flow fails unless it is in `PATH`                          |
 | `url`     | `string`  | No       | -       | Download URL of the binary or of an archive (`.tar.gz`, `.tgz`, `.tar.bz2`, `.tar`, `.zip`) |
-| `path`    | `string`  | No*      | -       | Path of the binary inside the archive. *Required for archives, not allowed otherwise |
-| `sha256`  | `string`  | No       | -       | Expected SHA-256 of the download                                                    |
-| `retries` | `integer` | No       | `1`     | Download attempts                                                                   |
+| `path`    | `string`  | No*      | -       | Path of the binary inside the archive. *Required for archives, not allowed otherwise        |
+| `sha256`  | `string`  | No       | -       | Expected SHA-256 of the download                                                            |
+| `retries` | `integer` | No       | `1`     | Download attempts                                                                           |
 
 Downloaded tools are added to the `PATH` of every step. They are stored in `state-dir`, so they are downloaded again
 on each run unless `state-dir` is kept. The container image only runs statically linked downloads: it has no
@@ -565,9 +565,9 @@ on each run unless `state-dir` is kept. The container image only runs statically
 ### Step Fields
 
 | Field     | Type                       | Required | Default | Description                                           |
-|-----------|----------------------------|----------|---------|-------------------------------------------------------|
-| `kind`    | `string`                   | ✅ Yes    | -       | Step type. Valid: `shell`                             |
-| `cmd`     | `string`                   | ✅ Yes    | -       | Single or multi-line command to execute               |
+| --------- | -------------------------- | -------- | ------- | ----------------------------------------------------- |
+| `kind`    | `string`                   | ✅ Yes   | -       | Step type. Valid: `shell`                             |
+| `cmd`     | `string`                   | ✅ Yes   | -       | Single or multi-line command to execute               |
 | `name`    | `string`                   | No*      | -       | Unique step identifier. *Required if using `outputs`  |
 | `shell`   | `string`                   | No       | `bash`  | Shell interpreter. Valid: `bash`, `sh`, `zsh`         |
 | `env`     | `array[string]`            | No       | `[]`    | Environment variables in `KEY=value` format           |
@@ -583,22 +583,22 @@ it and redirect its output (`setsid my-command > /tmp/my.log 2>&1 &`). This does
 ### StepOutput Fields
 
 | Field  | Type     | Required | Default | Description                                                  |
-|--------|----------|----------|---------|--------------------------------------------------------------|
-| `name` | `string` | ✅ Yes    | -       | Output identifier for template reference                     |
-| `type` | `string` | ✅ Yes    | -       | Output type. Valid: `variable`, `file`                       |
+| ------ | -------- | -------- | ------- | ------------------------------------------------------------ |
+| `name` | `string` | ✅ Yes   | -       | Output identifier for template reference                     |
+| `type` | `string` | ✅ Yes   | -       | Output type. Valid: `variable`, `file`                       |
 | `path` | `string` | No*      | -       | File path relative to `state-dir`. *Required if `type: file` |
 
 ### SecretDeclaration Fields
 
 | Field  | Type           | Required | Default | Description                    |
-|--------|----------------|----------|---------|--------------------------------|
-| `name` | `string`       | ✅ Yes    | -       | Secret identifier for template |
-| `from` | `SecretSource` | ✅ Yes    | -       | Source configuration           |
+| ------ | -------------- | -------- | ------- | ------------------------------ |
+| `name` | `string`       | ✅ Yes   | -       | Secret identifier for template |
+| `from` | `SecretSource` | ✅ Yes   | -       | Source configuration           |
 
 ### SecretSource Fields
 
 | Field   | Type     | Required | Default | Description                                                         |
-|---------|----------|----------|---------|---------------------------------------------------------------------|
+| ------- | -------- | -------- | ------- | ------------------------------------------------------------------- |
 | `env`   | `string` | No*      | -       | Environment variable name. Takes precedence over file               |
 | `file`  | `string` | No*      | -       | File path (whitespace trimmed). Fallback if env unset               |
 | `store` | `string` | No*      | -       | Name in the [secret store](#secret-store), not combined with others |
@@ -610,7 +610,7 @@ it and redirect its output (`setsid my-command > /tmp/my.log 2>&1 &`). This does
 Reference outputs and secrets in commands using `${{ }}` syntax:
 
 | Pattern                                | Description                        |
-|----------------------------------------|------------------------------------|
+| -------------------------------------- | ---------------------------------- |
 | `${{ steps.<name>.outputs.<output> }}` | Reference a previous step's output |
 | `${{ secrets.<name> }}`                | Reference a declared secret        |
 
@@ -624,7 +624,7 @@ a second shell would evaluate the value.
 ### Environment Variables
 
 | Variable           | Description                                                                |
-|--------------------|----------------------------------------------------------------------------|
+| ------------------ | -------------------------------------------------------------------------- |
 | `YAFE_OUTPUT`      | File path for writing `key=value` outputs (used with `type: variable`)     |
 | `YAFE_STATE`       | State directory path for storing files (used with `type: file`)            |
 | `YAFE_INPUT_<KEY>` | Job inputs passed via CLI (`-i key=value`) or REST API. Key is uppercased. |
@@ -640,59 +640,59 @@ above are always set. To give a step a secret from yafe's environment, declare i
 # minimal
 runs-on: host
 steps:
-    -   cmd: echo "hi"
-        kind: shell
+    - cmd: echo "hi"
+      kind: shell
 ```
 
 ```yaml
 # custom shell
 steps:
-    -   cmd: pwd && ls
-        kind: shell
-        shell: zsh
+    - cmd: pwd && ls
+      kind: shell
+      shell: zsh
 ```
 
 ```yaml
 # environment variables
 steps:
-    -   cmd: echo $DEBUG
-        kind: shell
-        env:
-            - DEBUG=true
+    - cmd: echo $DEBUG
+      kind: shell
+      env:
+          - DEBUG=true
 ```
 
 ```yaml
 # multi-line
 steps:
-    -   cmd: |
-            echo "Line 1"
-            echo "Line 2"
-        kind: shell
+    - cmd: |
+          echo "Line 1"
+          echo "Line 2"
+      kind: shell
 ```
 
 ```yaml
 # with collecting outputs and re-using them in another step
-state-dir: /tmp/custom-state    # optional, defaults to /tmp/yafe-<runID>
+state-dir: /tmp/custom-state # optional, defaults to /tmp/yafe-<runID>
 runs-on: host
 
 steps:
-    -   name: build                 # required, unique identifier
-        kind: shell
-        cmd: |
-            echo "version=1.0.0" >> $YAFE_OUTPUT
-            cp artifact.zip $YAFE_STATE/build/
-        outputs:
-            -   name: version
-                type: variable
-            -   name: artifact
-                type: file
-                path: build/artifact.zip   # relative to state-dir
+    - name: build # required, unique identifier
+      kind: shell
+      cmd: |
+          echo "version=1.0.0" >> $YAFE_OUTPUT
+          cp artifact.zip $YAFE_STATE/build/
+      outputs:
+          - name: version
+            type: variable
+          - name: artifact
+            type: file
+            path: build/artifact.zip # relative to state-dir
 
-    -   name: deploy
-        kind: shell
-        cmd: |
-            echo "Deploying ${{ steps.build.outputs.version }}"
-            unzip ${{ steps.build.outputs.artifact }}
+    - name: deploy
+      kind: shell
+      cmd: |
+          echo "Deploying ${{ steps.build.outputs.version }}"
+          unzip ${{ steps.build.outputs.artifact }}
 ```
 
 ```yaml
@@ -700,32 +700,32 @@ steps:
 runs-on: host
 
 secrets:
-    -   name: api_key
-        from:
-            env: API_KEY
+    - name: api_key
+      from:
+          env: API_KEY
 
-    -   name: db_password
-        from:
-            file: /run/secrets/db
+    - name: db_password
+      from:
+          file: /run/secrets/db
 
 steps:
-    -   name: build
-        kind: shell
-        cmd: |
-            curl -H "Authorization: Bearer ${{ secrets.api_key }}" https://api.example.com
+    - name: build
+      kind: shell
+      cmd: |
+          curl -H "Authorization: Bearer ${{ secrets.api_key }}" https://api.example.com
 
-    -   name: deploy
-        kind: shell
-        secrets:
-            -   name: api_key           # overrides flow-level api_key for this step
-                from:
-                    env: DEPLOY_API_KEY
-            -   name: deploy_token      # step-specific secret
-                from:
-                    file: /run/secrets/deploy
-        cmd: |
-            echo "Using deploy key: ${{ secrets.api_key }}"
-            curl -H "X-Token: ${{ secrets.deploy_token }}" https://deploy.example.com
+    - name: deploy
+      kind: shell
+      secrets:
+          - name: api_key # overrides flow-level api_key for this step
+            from:
+                env: DEPLOY_API_KEY
+          - name: deploy_token # step-specific secret
+            from:
+                file: /run/secrets/deploy
+      cmd: |
+          echo "Using deploy key: ${{ secrets.api_key }}"
+          curl -H "X-Token: ${{ secrets.deploy_token }}" https://deploy.example.com
 ```
 
 ## Development and contribution
@@ -761,8 +761,8 @@ are safeguarded: they need review or at least a successful pipeline run to be me
 
 Pipeline runs
 
-* on merge request change (open, new push, ...)
-* on protected branches
+- on merge request change (open, new push, ...)
+- on protected branches
 
 This means you need to create a merge request to trigger a pipeline run. Without merge request, no build is triggered,
 thus your code cannot be merged.
@@ -776,24 +776,24 @@ Major updates undergo manual review.
 ### Releases
 
 1. Prepare a new MR to trunk with the following changes
-   * Adjust and align versions
-     * `flake.nix`: `version`
-     * `main.go`: `Version`
-     * `package.json`: `version`
-   * Make sure `make clean dependencies checkstyle build-all test-coverage` is fine
-   * Make sure `nix build` is fine (you need `nix` for it, update checksums in `flake.nix` if it fails)
-      ```shell
-      nix build .#packages.x86_64-linux.default -L
-      nix build .#packages.aarch64-linux.default -L
-      ```
-   * Use `release/` as branch prefix and `release: prepare XYZ` as commit message
-2. Merge to trunk 
+    - Adjust and align versions
+        - `flake.nix`: `version`
+        - `main.go`: `Version`
+        - `package.json`: `version`
+    - Make sure `make clean dependencies checkstyle build-all test-coverage` is fine
+    - Make sure `nix build` is fine (you need `nix` for it, update checksums in `flake.nix` if it fails)
+        ```shell
+        nix build .#packages.x86_64-linux.default -L
+        nix build .#packages.aarch64-linux.default -L
+        ```
+    - Use `release/` as branch prefix and `release: prepare XYZ` as commit message
+2. Merge to trunk
 3. Trigger the release job the semantic version which is inside the main trunk
 4. Generate changelog and attach it to the release (use `git-cliff`)
 5. Pull changes from trunk, prepare a new MR to trunk to prepare next version
-   *  Adjust and align versions to the next semantic _patch_ version
-   * `flake.nix`: `version`
-   * `main.go`: `Version`
-   * `package.json`: `version`
-   * Use `release/` as branch prefix and `release: prepare next cycle...` as commit message
+    - Adjust and align versions to the next semantic _patch_ version
+    - `flake.nix`: `version`
+    - `main.go`: `Version`
+    - `package.json`: `version`
+    - Use `release/` as branch prefix and `release: prepare next cycle...` as commit message
 6. Merge to trunk
