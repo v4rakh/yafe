@@ -371,7 +371,11 @@ func parseSchedule(schedule *Schedule) (cron.Schedule, error) {
 		if interval < time.Second {
 			return nil, fmt.Errorf("%w: interval %q is shorter than 1s", ErrInvalidExpression, schedule.Expression)
 		}
-		return cron.Every(interval), nil
+		every := cron.Every(interval)
+		if schedule.LastRunAt != nil {
+			return &resumedSchedule{Schedule: every, first: schedule.LastRunAt.Add(interval)}, nil
+		}
+		return every, nil
 	}
 	parsed, err := cronParser.Parse(schedule.Expression)
 	if err != nil {
@@ -423,4 +427,23 @@ func (s *Scheduler) UpdateFlowReferences(ctx context.Context, oldName, newName s
 	}
 
 	return nil
+}
+
+// resumedSchedule continues an interval from its last run, so restarts don't delay it again by a whole interval.
+type resumedSchedule struct {
+	cron.Schedule
+	first time.Time // first run after the last one, zero once used
+}
+
+// Next returns the first run, or now if it is overdue, and then follows the interval.
+func (r *resumedSchedule) Next(t time.Time) time.Time {
+	first := r.first
+	if first.IsZero() {
+		return r.Schedule.Next(t)
+	}
+	r.first = time.Time{}
+	if first.After(t) {
+		return first
+	}
+	return t
 }

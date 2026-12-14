@@ -713,3 +713,24 @@ func TestScheduler_PersistenceAcrossRestart(t *testing.T) {
 	assert.True(t, got.Enabled)
 	assert.NotNil(t, got.NextRunAt) // Should have next run since enabled
 }
+
+func TestParseSchedule_ResumesInterval(t *testing.T) {
+	now := time.Now()
+	for name, tt := range map[string]struct {
+		lastRun time.Duration // before now
+		want    time.Duration // from now
+	}{
+		"within interval": {lastRun: 30 * time.Minute, want: 30 * time.Minute},
+		"overdue":         {lastRun: 2 * time.Hour, want: 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			lastRun := now.Add(-tt.lastRun)
+			parsed, err := parseSchedule(&Schedule{Type: ScheduleTypeInterval, Expression: "1h", LastRunAt: &lastRun})
+			require.NoError(t, err)
+
+			first := parsed.Next(now)
+			assert.Equal(t, now.Add(tt.want), first)
+			assert.WithinDuration(t, first.Add(time.Hour), parsed.Next(first), time.Second)
+		})
+	}
+}

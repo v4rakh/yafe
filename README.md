@@ -167,6 +167,9 @@ yafe schedules disable my-schedule       # Disable a schedule
 yafe schedules rm my-schedule            # Delete a schedule
 ```
 
+Cron expressions have 5 fields, or 6 with seconds first. Intervals are at least `1s`, and continue from the last run
+after a restart. A run missed while yafe was stopped starts right away.
+
 **Output format:**
 
 ```shell
