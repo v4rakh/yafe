@@ -282,6 +282,17 @@ func TestServerIntegration_Jobs(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, rec.Code)
 	})
 
+	t.Run("enqueue job with invalid flow name returns 400", func(t *testing.T) {
+		srv := setupTestServer(t)
+
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/jobs", strings.NewReader(`{"flow": "a.b"}`))
+		req.Header.Set("Content-Type", contentTypeJSON)
+		rec := httptest.NewRecorder()
+		srv.socketHandler.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+	})
+
 	t.Run("enqueue job without flow returns 400", func(t *testing.T) {
 		srv := setupTestServer(t)
 

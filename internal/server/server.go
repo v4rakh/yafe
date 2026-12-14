@@ -426,6 +426,10 @@ func (s *Server) handleEnqueue(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, http.StatusNotFound, err.Error())
 			return
 		}
+		if errors.Is(err, registry.ErrInvalidFlowName) {
+			s.writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		log.Error().Err(err).Msg("Failed to enqueue job")
 		s.writeError(w, http.StatusInternalServerError, "failed to enqueue job")
 		return
