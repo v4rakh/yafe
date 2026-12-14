@@ -20,10 +20,10 @@ type StateManager struct {
 	env         []string                     // variables steps get from yafe's environment
 	logWriter   io.Writer
 	toolManager *ToolManager
-	created     []string       // paths to remove with all content on cleanup
-	stepDirs    []string       // created step directories, removed on cleanup if empty
-	processes   *processGroups // nil = processes left running by steps are not stopped
-	sandbox     *sandboxRun    // nil = steps are not sandboxed
+	created     []string // paths to remove with all content on cleanup
+	stepDirs    []string // created step directories, removed on cleanup if empty
+	processes   processGroups
+	sandbox     *sandboxRun // nil = steps are not sandboxed
 }
 
 // NewStateManager creates a new state manager.
@@ -54,12 +54,9 @@ func (s *StateManager) SetLogWriter(w io.Writer) {
 	s.logWriter = w
 }
 
-// LogWriter returns the log writer, defaulting to os.Stdout if not set.
+// LogWriter returns the log writer.
 func (s *StateManager) LogWriter() io.Writer {
-	if s.logWriter != nil {
-		return s.logWriter
-	}
-	return os.Stdout
+	return s.logWriter
 }
 
 // SetToolManager sets the tool manager for this state.

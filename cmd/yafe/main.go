@@ -259,10 +259,53 @@ var stepEnvFlag = &cli.StringSliceFlag{
 	Sources: cli.EnvVars(envStepEnv),
 }
 
+// The step sandbox flags are shared by run and serve.
+var (
+	stepSandboxFlag = &cli.BoolFlag{
+		Name:    flagStepSandbox,
+		Usage:   "restrict the files steps can access with Landlock (Linux only)",
+		Sources: cli.EnvVars(envStepSandbox),
+	}
+	stepSandboxPathsFlag = &cli.StringSliceFlag{
+		Name:    flagStepSandboxPaths,
+		Value:   engine.DefaultSandboxPaths,
+		Usage:   "directories sandboxed steps can read and execute",
+		Sources: cli.EnvVars(envStepSandboxPaths),
+	}
+	stepSandboxRWPathsFlag = &cli.StringSliceFlag{
+		Name:    flagStepSandboxRWPaths,
+		Usage:   "directories sandboxed steps can also write, besides their state directory",
+		Sources: cli.EnvVars(envStepSandboxRWPaths),
+	}
+)
+
+// setStepSandbox turns on the sandbox of e if the flag is set, keeping steps out of the forbidden paths.
+func setStepSandbox(cmd *cli.Command, e *engine.Engine, forbidden ...string) error {
+	if !cmd.Bool(flagStepSandbox) {
+		return nil
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("failed to find yafe's executable for the step sandbox: %w", err)
+	}
+	sandbox := &engine.Sandbox{
+		Executable: executable,
+		Paths:      cmd.StringSlice(flagStepSandboxPaths),
+		RWPaths:    cmd.StringSlice(flagStepSandboxRWPaths),
+		Forbidden:  forbidden,
+	}
+	if err := sandbox.Check(); err != nil {
+		return err
+	}
+	log.Info().Strs("paths", sandbox.Paths).Strs("rw_paths", sandbox.RWPaths).Msg("Step sandbox enabled")
+	e.Sandbox = sandbox
+	return nil
+}
+
 var runCmd = &cli.Command{
 	Name:  "run",
 	Usage: "run /path/to/flow.yaml directly",
-	Flags: []cli.Flag{stepEnvFlag},
+	Flags: []cli.Flag{stepEnvFlag, stepSandboxFlag, stepSandboxPathsFlag, stepSandboxRWPathsFlag},
 	Action: func(ctx context.Context, cmd *cli.Command) error {
 		if !cmd.Args().Present() || cmd.Args().Len() < 1 {
 			return cli.Exit(errors.New("args required - try 'run help'"), 1)
@@ -271,6 +314,10 @@ var runCmd = &cli.Command{
 		engine.ConfigureLogger(ctx)
 		e := engine.NewEngine()
 		e.StepEnv = cmd.StringSlice(flagStepEnv)
+
+		if err := setStepSandbox(cmd, e); err != nil {
+			return cli.Exit(err, 1)
+		}
 
 		var err error
 		var flow *engine.Flow
@@ -370,22 +417,9 @@ var serveCmd = &cli.Command{
 			Sources: cli.EnvVars(envWorkers),
 		},
 		stepEnvFlag,
-		&cli.BoolFlag{
-			Name:    flagStepSandbox,
-			Usage:   "restrict the files steps of jobs can access with Landlock (Linux only)",
-			Sources: cli.EnvVars(envStepSandbox),
-		},
-		&cli.StringSliceFlag{
-			Name:    flagStepSandboxPaths,
-			Value:   engine.DefaultSandboxPaths,
-			Usage:   "directories sandboxed steps can read and execute",
-			Sources: cli.EnvVars(envStepSandboxPaths),
-		},
-		&cli.StringSliceFlag{
-			Name:    flagStepSandboxRWPaths,
-			Usage:   "directories sandboxed steps can also write, besides their state directory",
-			Sources: cli.EnvVars(envStepSandboxRWPaths),
-		},
+		stepSandboxFlag,
+		stepSandboxPathsFlag,
+		stepSandboxRWPathsFlag,
 		// Auth flags
 		&cli.StringFlag{
 			Name:    flagAuthUser,
@@ -744,28 +778,15 @@ var serveCmd = &cli.Command{
 		}
 		e := engine.NewEngine()
 		e.StepEnv = cmd.StringSlice(flagStepEnv)
-		if cmd.Bool(flagStepSandbox) {
-			executable, err := os.Executable()
-			if err != nil {
-				return cli.Exit(fmt.Errorf("failed to find yafe's executable for the step sandbox: %w", err), 1)
-			}
-			forbidden := []string{queueDir, flowsDir, schedulesDir, keysFile, secretsFile}
-			if authFile != "" {
-				forbidden = append(forbidden, authFile)
-			}
-			if socketPath != "" {
-				forbidden = append(forbidden, filepath.Dir(socketPath))
-			}
-			e.Sandbox = &engine.Sandbox{
-				Executable: executable,
-				Paths:      cmd.StringSlice(flagStepSandboxPaths),
-				RWPaths:    cmd.StringSlice(flagStepSandboxRWPaths),
-				Forbidden:  forbidden,
-			}
-			if err := e.Sandbox.Check(); err != nil {
-				return cli.Exit(err, 1)
-			}
-			log.Info().Strs("paths", e.Sandbox.Paths).Strs("rw_paths", e.Sandbox.RWPaths).Msg("Step sandbox enabled")
+		forbidden := []string{queueDir, flowsDir, schedulesDir, keysFile, secretsFile}
+		if authFile != "" {
+			forbidden = append(forbidden, authFile)
+		}
+		if socketPath != "" {
+			forbidden = append(forbidden, filepath.Dir(socketPath))
+		}
+		if err := setStepSandbox(cmd, e, forbidden...); err != nil {
+			return cli.Exit(err, 1)
 		}
 
 		// Create worker

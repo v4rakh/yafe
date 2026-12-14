@@ -21,8 +21,7 @@ type runOptions struct {
 	stored    map[string]string
 }
 
-// WithLogWriter sets the writer for step stdout/stderr output.
-// Steps then run without a terminal, and processes they leave running are stopped when the flow ends.
+// WithLogWriter sets the writer for step stdout/stderr output, which is os.Stdout by default.
 func WithLogWriter(w io.Writer) RunOption {
 	return func(o *runOptions) {
 		o.logWriter = w
@@ -127,13 +126,14 @@ func (e *Engine) LoadBytes(data []byte) (*Flow, error) {
 }
 
 // Run executes provided Flow through this Engine.
+// Steps run without a terminal, and processes they leave running are stopped when the flow ends.
 func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 	if flow == nil || flow.RunsOn == nil {
 		return ErrValidationNotNil
 	}
 
 	// Apply options
-	var options runOptions
+	options := runOptions{logWriter: os.Stdout}
 	for _, opt := range opts {
 		opt(&options)
 	}
@@ -157,7 +157,7 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 	}()
 
 	// Before tools are downloaded into a state directory the sandbox doesn't allow
-	if e.Sandbox != nil && options.logWriter != nil {
+	if e.Sandbox != nil {
 		sandbox, err := e.Sandbox.prepare(state)
 		if err != nil {
 			return err
@@ -196,18 +196,13 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 		}
 	}(flow.RunsOn)
 
-	var output *jobLog
-	if options.logWriter != nil {
-		var err error
-		if output, err = newJobLog(options.logWriter); err != nil {
-			return err
-		}
-		defer output.Close()
-		state.SetLogWriter(output.writer)
-
-		state.processes = &processGroups{}
-		defer state.processes.Stop()
+	output, err := newJobLog(options.logWriter)
+	if err != nil {
+		return err
 	}
+	defer output.Close()
+	state.SetLogWriter(output.writer)
+	defer state.processes.Stop()
 
 	for i, step := range flow.Steps {
 		// Check for cancellation before each step
@@ -225,9 +220,7 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 			return fmt.Errorf("%w: at step %d: loading secrets: %w", ErrStepExecution, i+1, err)
 		}
 
-		if output != nil {
-			output.AddSecrets(stepSecrets)
-		}
+		output.AddSecrets(stepSecrets)
 
 		// Resolve templates in step before execution
 		resolvedStep, err := step.ResolveTemplates(state, stepSecrets)

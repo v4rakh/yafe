@@ -51,7 +51,8 @@ steps:
       kind: shell
 ```
 
-Then, run it with `yafe run myflow.yaml`.
+Then, run it with `yafe run myflow.yaml`. Steps run like jobs of the daemon: without input from the terminal, with
+secrets masked in their output.
 
 ### Daemon Mode
 
@@ -84,7 +85,7 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 | `YAFE_POLL_INTERVAL`               | Queue poll interval                                                                     | `1s`                   |
 | `YAFE_WORKERS`                     | Number of jobs to run at the same time                                                  | `1`                    |
 | `YAFE_STEP_ENV`                    | Variables steps get from yafe's environment (comma-separated), others are left out      | see below              |
-| `YAFE_STEP_SANDBOX`                | Restrict the files steps of jobs can access, see [step sandbox](#step-sandbox)          | `false`                |
+| `YAFE_STEP_SANDBOX`                | Restrict the files steps can access, see [step sandbox](#step-sandbox)                  | `false`                |
 | `YAFE_STEP_SANDBOX_PATHS`          | Directories sandboxed steps can read and execute (comma-separated)                      | see below              |
 | `YAFE_STEP_SANDBOX_RW_PATHS`       | Directories sandboxed steps can also write (comma-separated)                            | -                      |
 | `YAFE_SCHEDULES_DIR`               | Schedules directory                                                                     | `/data/schedules`      |
@@ -401,9 +402,9 @@ when every user with `flows:write` is trusted with them, or turn on the [step sa
 
 ### Step Sandbox
 
-By default, steps can access every file yafe can. With `YAFE_STEP_SANDBOX=true`, `serve` restricts the steps of jobs
+By default, steps can access every file yafe can. With `YAFE_STEP_SANDBOX=true`, steps are restricted
 with [Landlock](https://docs.kernel.org/userspace-api/landlock.html), which needs Linux 5.13 or newer and no root. yafe
-doesn't start if the kernel doesn't support it. `yafe run` never uses the sandbox.
+doesn't start if the kernel doesn't support it. `yafe run` takes the same options as flags, e.g. `--step-sandbox`.
 
 A sandboxed step can:
 
@@ -577,8 +578,8 @@ on each run unless `state-dir` is kept. The container image only runs statically
 **Background processes:** A step does not wait for processes it leaves running in the background (`my-command &`), so later
 steps can use them. Use `wait` if they must finish first, see [the example](_doc/examples/15_background_process.yaml).
 
-When a job ends, yafe stops all processes its steps left running, and kills them after 5 seconds. To keep one running, detach
-it and redirect its output (`setsid my-command > /tmp/my.log 2>&1 &`). This does not apply to flows started with `yafe run`.
+When a flow ends, yafe stops all processes its steps left running, and kills them after 5 seconds. To keep one running, detach
+it and redirect its output (`setsid my-command > /tmp/my.log 2>&1 &`).
 
 ### StepOutput Fields
 
@@ -619,7 +620,7 @@ inside single quotes or quoted heredocs (`<<'EOF'`). Do not use them in `eval`, 
 a second shell would evaluate the value.
 
 **Note:** Secrets are resolved via templates only (not injected as environment variables). Secret values are masked with
-`***` in job logs, unless a step transforms them first (e.g., with `base64`).
+`***` in job logs and in the output of `yafe run`, unless a step transforms them first (e.g., with `base64`).
 
 ### Environment Variables
 

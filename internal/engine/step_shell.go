@@ -130,17 +130,13 @@ func (s *ShellStep) Execute(ctx context.Context, runID string, state *StateManag
 	cmd.Dir = state.BaseDir()
 	cmd.Stdout = state.LogWriter()
 	cmd.Stderr = state.LogWriter()
-	if state.processes != nil {
-		// A new session is also a new process group, which everything started by the step joins
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-		defer func() {
-			if cmd.Process != nil {
-				state.processes.Add(cmd.Process.Pid)
-			}
-		}()
-	} else {
-		cmd.Stdin = os.Stdin
-	}
+	// A new session is also a new process group, which everything started by the step joins
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	defer func() {
+		if cmd.Process != nil {
+			state.processes.Add(cmd.Process.Pid)
+		}
+	}()
 	if sandbox != nil {
 		cmd.Env = slices.Concat(state.env, []string{"TMPDIR=" + sandbox.tmpDir}, s.Env)
 	} else {
