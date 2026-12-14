@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/rs/zerolog/log"
+	"git.myservermanager.com/varakh/yafe/internal/atomicfile"
 )
 
 const scheduleFileExtension = ".json"
@@ -169,18 +169,8 @@ func (s *FileStore) writeSchedule(schedule *Schedule) error {
 	}
 
 	schedulePath := s.path(schedule.Name)
-	tmpPath := schedulePath + ".tmp"
-
-	if err := os.WriteFile(tmpPath, data, 0600); err != nil {
+	if err := atomicfile.Write(schedulePath, data); err != nil {
 		return fmt.Errorf("writing schedule file: %w", err)
 	}
-
-	if err := os.Rename(tmpPath, schedulePath); err != nil {
-		if removeErr := os.Remove(tmpPath); removeErr != nil && !os.IsNotExist(removeErr) {
-			log.Warn().Err(removeErr).Str("path", tmpPath).Msg("Failed to clean up temp file")
-		}
-		return fmt.Errorf("renaming schedule file: %w", err)
-	}
-
 	return nil
 }

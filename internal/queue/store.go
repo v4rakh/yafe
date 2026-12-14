@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"git.myservermanager.com/varakh/yafe/internal/atomicfile"
 	"github.com/rs/zerolog/log"
 )
 
@@ -273,19 +274,9 @@ func (s *FileStore) writeJob(status JobStatus, job *Job) error {
 	filename := s.jobFilename(job)
 	targetPath := filepath.Join(s.baseDir, status.String(), filename)
 
-	// Write to temp file first, then atomic rename
-	tmpPath := targetPath + ".tmp"
-	if err := os.WriteFile(tmpPath, data, 0600); err != nil {
+	if err := atomicfile.Write(targetPath, data); err != nil {
 		return fmt.Errorf("writing job file: %w", err)
 	}
-
-	if err := os.Rename(tmpPath, targetPath); err != nil {
-		if removeErr := os.Remove(tmpPath); removeErr != nil && !os.IsNotExist(removeErr) {
-			log.Warn().Err(removeErr).Str("path", tmpPath).Msg("Failed to clean up temp file")
-		}
-		return fmt.Errorf("renaming job file: %w", err)
-	}
-
 	return nil
 }
 
@@ -322,16 +313,8 @@ func (s *FileStore) Move(ctx context.Context, job *Job, from, to JobStatus) erro
 	}
 	fromPath := filepath.Join(s.baseDir, from.String(), filename)
 	toPath := filepath.Join(s.baseDir, to.String(), filename)
-	tmpPath := toPath + ".tmp"
 
-	if err := os.WriteFile(tmpPath, data, 0600); err != nil {
-		return fmt.Errorf("writing job file: %w", err)
-	}
-
-	if err := os.Rename(tmpPath, toPath); err != nil {
-		if removeErr := os.Remove(tmpPath); removeErr != nil && !os.IsNotExist(removeErr) {
-			log.Warn().Err(removeErr).Str("path", tmpPath).Msg("Failed to clean up temp file")
-		}
+	if err := atomicfile.Write(toPath, data); err != nil {
 		return fmt.Errorf("moving job to %s: %w", to, err)
 	}
 

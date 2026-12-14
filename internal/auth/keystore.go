@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"git.myservermanager.com/varakh/yafe/internal/atomicfile"
 )
 
 // KeyStore persists API keys. Secrets are hashed before they reach it, so a store never sees them.
@@ -127,13 +129,8 @@ func (s *FileKeyStore) change(fn func(map[string]StoredKey) error) error {
 		return fmt.Errorf("marshaling API keys: %w", err)
 	}
 
-	tmpPath := s.path + ".tmp"
-	if err := os.WriteFile(tmpPath, data, 0600); err != nil {
+	if err := atomicfile.Write(s.path, data); err != nil {
 		return fmt.Errorf("writing API keys: %w", err)
-	}
-	if err := os.Rename(tmpPath, s.path); err != nil {
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("renaming API keys: %w", err)
 	}
 	s.keys = keys
 	return nil

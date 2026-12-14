@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"git.myservermanager.com/varakh/yafe/internal/atomicfile"
 	"github.com/rs/zerolog/log"
 )
 
@@ -139,17 +140,8 @@ func (r *FileFlowRegistry) Add(ctx context.Context, name string, content []byte)
 	}
 
 	flowPath := r.Path(name)
-	tmpPath := flowPath + ".tmp"
-
-	if err := os.WriteFile(tmpPath, content, 0600); err != nil {
+	if err := atomicfile.Write(flowPath, content); err != nil {
 		return fmt.Errorf("writing flow file: %w", err)
-	}
-
-	if err := os.Rename(tmpPath, flowPath); err != nil {
-		if removeErr := os.Remove(tmpPath); removeErr != nil && !os.IsNotExist(removeErr) {
-			log.Warn().Err(removeErr).Str("path", tmpPath).Msg("Failed to clean up temp file")
-		}
-		return fmt.Errorf("renaming flow file: %w", err)
 	}
 
 	return nil
@@ -184,17 +176,8 @@ func (r *FileFlowRegistry) Rename(ctx context.Context, oldName, newName string) 
 		return fmt.Errorf("reading flow file: %w", err)
 	}
 
-	// Write to new file using atomic pattern
-	tmpPath := newPath + ".tmp"
-	if err := os.WriteFile(tmpPath, content, 0600); err != nil { //nolint:gosec
+	if err := atomicfile.Write(newPath, content); err != nil {
 		return fmt.Errorf("writing flow file: %w", err)
-	}
-
-	if err := os.Rename(tmpPath, newPath); err != nil {
-		if removeErr := os.Remove(tmpPath); removeErr != nil && !os.IsNotExist(removeErr) {
-			log.Warn().Err(removeErr).Str("path", tmpPath).Msg("Failed to clean up temp file")
-		}
-		return fmt.Errorf("renaming flow file: %w", err)
 	}
 
 	// Delete old file after new file is committed

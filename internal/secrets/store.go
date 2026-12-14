@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"git.myservermanager.com/varakh/yafe/internal/atomicfile"
 )
 
 // Store persists secrets. Values are encrypted before they reach it, so a store never sees them in plain text.
@@ -127,13 +129,8 @@ func (s *FileStore) change(fn func(map[string]StoredSecret) error) error {
 		return fmt.Errorf("marshaling secrets: %w", err)
 	}
 
-	tmpPath := s.path + ".tmp"
-	if err := os.WriteFile(tmpPath, data, 0600); err != nil {
+	if err := atomicfile.Write(s.path, data); err != nil {
 		return fmt.Errorf("writing secrets: %w", err)
-	}
-	if err := os.Rename(tmpPath, s.path); err != nil {
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("renaming secrets: %w", err)
 	}
 	s.secrets = secrets
 	return nil
