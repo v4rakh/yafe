@@ -404,13 +404,15 @@ func (c *Client) parseError(resp *http.Response) error {
 	return fmt.Errorf("unexpected status %d: %s", resp.StatusCode, string(body))
 }
 
+// wrapConnectionError reports a daemon which isn't running only when it can't connect, not for other errors such as a
+// timeout, a TLS error or an invalid URL.
 func (c *Client) wrapConnectionError(err error) error {
 	// Check for connection refused or socket not found
 	var netErr *net.OpError
 	if errors.As(err, &netErr) && netErr.Op == "dial" {
 		return fmt.Errorf("daemon not running: %w", err)
 	}
-	return fmt.Errorf("daemon not running: %w", err)
+	return fmt.Errorf("request failed: %w", err)
 }
 
 // Schedule represents a scheduled job trigger.

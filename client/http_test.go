@@ -3,6 +3,7 @@ package client
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"git.myservermanager.com/varakh/yafe/internal/auth"
@@ -25,5 +26,17 @@ func TestClientDoesNotFollowRedirects(t *testing.T) {
 
 	if _, err := NewHTTPClient(yafe.URL, "secret").ListFlows(t.Context()); err == nil {
 		t.Fatal("expected an error for the redirect")
+	}
+}
+
+func TestConnectionErrors(t *testing.T) {
+	c := NewHTTPClient("http://127.0.0.1:1", "")
+	if _, err := c.ListFlows(t.Context()); err == nil || !strings.HasPrefix(err.Error(), "daemon not running") {
+		t.Errorf("expected daemon not running for a refused connection, got %v", err)
+	}
+
+	c = NewHTTPClient("localhost:8080", "")
+	if _, err := c.ListFlows(t.Context()); err == nil || !strings.HasPrefix(err.Error(), "request failed") {
+		t.Errorf("expected request failed for a URL without scheme, got %v", err)
 	}
 }
