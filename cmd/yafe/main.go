@@ -1442,7 +1442,7 @@ var schedulesAddCmd = &cli.Command{
 		&cli.StringFlag{
 			Name:    flagCron,
 			Aliases: []string{"c"},
-			Usage:   "cron expression (6 fields with seconds, e.g., '0 0 2 * * *')",
+			Usage:   "cron expression, 5 fields or 6 with seconds first, e.g., '0 2 * * *'",
 		},
 		&cli.StringFlag{
 			Name:    flagInterval,
@@ -1532,7 +1532,7 @@ var schedulesUpdateCmd = &cli.Command{
 		&cli.StringFlag{
 			Name:    flagCron,
 			Aliases: []string{"c"},
-			Usage:   "cron expression (6 fields with seconds)",
+			Usage:   "cron expression, 5 fields or 6 with seconds first",
 		},
 		&cli.StringFlag{
 			Name:    flagInterval,

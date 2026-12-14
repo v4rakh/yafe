@@ -657,7 +657,7 @@ export interface components {
 			flow: string;
 			type: components['schemas']['ScheduleType'];
 			/**
-			 * @description Schedule expression (cron syntax for type "cron", duration like "5m" or "1h" for type "interval")
+			 * @description Schedule expression (cron syntax with 5 fields, or 6 with seconds first, for type "cron", duration like "5m" or "1h" for type "interval")
 			 * @example 0 0 * * *
 			 */
 			expression: string;
@@ -687,7 +687,7 @@ export interface components {
 			flow: string;
 			type: components['schemas']['ScheduleType'];
 			/**
-			 * @description Schedule expression (cron syntax for type "cron", duration like "5m" or "1h" for type "interval")
+			 * @description Schedule expression (cron syntax with 5 fields, or 6 with seconds first, for type "cron", duration like "5m" or "1h" for type "interval")
 			 * @example 0 0 * * *
 			 */
 			expression: string;

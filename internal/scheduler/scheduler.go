@@ -12,6 +12,9 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// cronParser takes standard cron expressions with 5 fields, and 6 with seconds first.
+var cronParser = cron.NewParser(cron.SecondOptional | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
+
 // Service defines the interface for schedule management.
 type Service interface {
 	Create(ctx context.Context, schedule *Schedule) error
@@ -41,7 +44,7 @@ func New(store Store, q queue.Queue, reg registry.FlowRegistry) *Scheduler {
 		store:    store,
 		queue:    q,
 		registry: reg,
-		cron:     cron.New(cron.WithSeconds()),
+		cron:     cron.New(cron.WithParser(cronParser)),
 		entries:  make(map[string]cron.EntryID),
 	}
 }
@@ -353,8 +356,7 @@ func (s *Scheduler) cronSpec(schedule *Schedule) string {
 // validateExpression validates the schedule expression.
 func (s *Scheduler) validateExpression(schedule *Schedule) error {
 	spec := s.cronSpec(schedule)
-	parser := cron.NewParser(cron.Second | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
-	_, err := parser.Parse(spec)
+	_, err := cronParser.Parse(spec)
 	if err != nil {
 		if schedule.Type == ScheduleTypeInterval {
 			return fmt.Errorf("%w: invalid interval %q: %v", ErrInvalidExpression, schedule.Expression, err)

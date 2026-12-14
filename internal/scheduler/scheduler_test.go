@@ -185,6 +185,16 @@ func TestScheduler_Create(t *testing.T) {
 		assert.NotZero(t, got.CreatedAt)
 	})
 
+	t.Run("create cron schedule with 5 fields", func(t *testing.T) {
+		require.NoError(t, sched.Create(t.Context(), &Schedule{
+			Name:       "standard-cron",
+			Flow:       "test-flow",
+			Type:       ScheduleTypeCron,
+			Expression: "0 * * * *",
+			Enabled:    true,
+		}))
+	})
+
 	t.Run("create valid interval schedule", func(t *testing.T) {
 		schedule := &Schedule{
 			Name:       "interval-schedule",
