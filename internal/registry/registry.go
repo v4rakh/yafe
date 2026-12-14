@@ -14,10 +14,7 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-const (
-	flowFileExtension    = ".yaml"
-	flowFileExtensionAlt = ".yml"
-)
+const flowFileExtension = ".yaml"
 
 var (
 	ErrFlowNotFound    = errors.New("flow not found")
@@ -70,7 +67,7 @@ func (r *FileFlowRegistry) Exists(ctx context.Context, name string) bool {
 	return err == nil
 }
 
-// List returns a list of all flow names.
+// List returns the names of all flows which Get can load.
 func (r *FileFlowRegistry) List(ctx context.Context) ([]string, error) {
 	entries, err := os.ReadDir(r.dir)
 	if err != nil {
@@ -85,10 +82,9 @@ func (r *FileFlowRegistry) List(ctx context.Context) ([]string, error) {
 		if entry.IsDir() {
 			continue
 		}
-		name := entry.Name()
-		if strings.HasSuffix(name, flowFileExtension) || strings.HasSuffix(name, flowFileExtensionAlt) {
-			flowName := strings.TrimSuffix(strings.TrimSuffix(name, flowFileExtension), flowFileExtensionAlt)
-			flows = append(flows, flowName)
+		name, ok := strings.CutSuffix(entry.Name(), flowFileExtension)
+		if ok && ValidateFlowName(name) == nil {
+			flows = append(flows, name)
 		}
 	}
 

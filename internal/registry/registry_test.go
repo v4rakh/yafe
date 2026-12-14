@@ -187,16 +187,17 @@ func TestFileFlowRegistry_List(t *testing.T) {
 		assert.Equal(t, []string{"valid"}, flows)
 	})
 
-	t.Run("handles both yaml and yml extensions", func(t *testing.T) {
+	t.Run("lists only flows Get can load", func(t *testing.T) {
 		reg := setupTestRegistry(t)
 		require.NoError(t, reg.Add(t.Context(), "flow1", []byte("test")))
-		// Create a .yml file manually
-		require.NoError(t, os.WriteFile(filepath.Join(reg.Dir(), "flow2.yml"), []byte("test"), 0600))
+		for _, name := range []string{"flow2.yml", "my flow.yaml"} {
+			require.NoError(t, os.WriteFile(filepath.Join(reg.Dir(), name), []byte("test"), 0600))
+		}
 
 		flows, err := reg.List(t.Context())
 
 		require.NoError(t, err)
-		assert.ElementsMatch(t, []string{"flow1", "flow2"}, flows)
+		assert.Equal(t, []string{"flow1"}, flows)
 	})
 }
 
