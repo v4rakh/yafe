@@ -199,6 +199,10 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 	// Load flow-level secrets
 	flowSecrets := NewSecretManager()
 	flowSecrets.stored = options.stored
+	if e.Sandbox != nil {
+		flowSecrets.sandbox = e.Sandbox
+		flowSecrets.env = state.env
+	}
 	if err := flowSecrets.Load(flow.Secrets); err != nil {
 		return fmt.Errorf("loading flow secrets: %w", err)
 	}

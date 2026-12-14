@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"strings"
 )
@@ -23,6 +24,8 @@ type SecretDeclaration struct {
 type SecretManager struct {
 	secrets map[string]string
 	stored  map[string]string // values of the store granted to the flow, nil = no store
+	sandbox *Sandbox          // yafe reads sources outside of it, so limits them to what steps can see, nil = no limit
+	env     []string          // environment of sandboxed steps, NAME=value
 }
 
 // NewSecretManager creates a new secret manager.
@@ -59,7 +62,7 @@ func (m *SecretManager) resolveSecret(decl SecretDeclaration) (string, error) {
 
 	// Try environment variable first
 	if decl.From.Env != "" {
-		value, ok := os.LookupEnv(decl.From.Env)
+		value, ok := m.lookupEnv(decl.From.Env)
 		if ok {
 			return value, nil
 		}
@@ -71,7 +74,7 @@ func (m *SecretManager) resolveSecret(decl SecretDeclaration) (string, error) {
 
 	// Try file
 	if decl.From.File != "" {
-		data, err := os.ReadFile(decl.From.File)
+		data, err := m.readFile(decl.From.File)
 		if err != nil {
 			return "", fmt.Errorf("%w: %s: %w", ErrSecretFileRead, decl.From.File, err)
 		}
@@ -79,6 +82,35 @@ func (m *SecretManager) resolveSecret(decl SecretDeclaration) (string, error) {
 	}
 
 	return "", ErrSecretSourceEmpty
+}
+
+// lookupEnv reads a variable of yafe's environment, or only of the steps' one with a sandbox.
+func (m *SecretManager) lookupEnv(name string) (string, bool) {
+	if m.sandbox == nil {
+		return os.LookupEnv(name)
+	}
+	for _, env := range m.env {
+		if value, ok := strings.CutPrefix(env, name+"="); ok {
+			return value, true
+		}
+	}
+	return "", false
+}
+
+// readFile reads a file, with a sandbox only one the steps could read themselves.
+func (m *SecretManager) readFile(path string) ([]byte, error) {
+	//gosec:disable G304 -- Flows may read any file without a sandbox, checked below with one
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close() //nolint:errcheck
+	if m.sandbox != nil {
+		if err := m.sandbox.checkReadable(f); err != nil {
+			return nil, err
+		}
+	}
+	return io.ReadAll(f)
 }
 
 // Get retrieves a secret value by name.
@@ -117,6 +149,8 @@ func (m *SecretManager) Mask(input string) string {
 func (m *SecretManager) Clone() *SecretManager {
 	clone := NewSecretManager()
 	clone.stored = m.stored
+	clone.sandbox = m.sandbox
+	clone.env = m.env
 	for name, value := range m.secrets {
 		clone.secrets[name] = value
 	}

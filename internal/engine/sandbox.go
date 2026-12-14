@@ -65,6 +65,24 @@ func (s *Sandbox) checkOverlap(path string) error {
 	return nil
 }
 
+// checkReadable returns an error unless sandboxed steps could read the opened file f themselves. It checks the opened
+// file and not its path, as a symlink in the path may point elsewhere or change after the check.
+func (s *Sandbox) checkReadable(f *os.File) error {
+	path, err := filepath.EvalSymlinks(fmt.Sprintf("/proc/self/fd/%d", f.Fd()))
+	if err != nil {
+		return fmt.Errorf("%w: resolving %s: %w", ErrSandbox, f.Name(), err)
+	}
+	if err := s.checkOverlap(path); err != nil {
+		return err
+	}
+	for _, allowed := range slices.Concat(s.Paths, s.RWPaths) {
+		if isWithin(path, resolvePath(allowed)) {
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: %s is outside the paths steps can read", ErrSandbox, path)
+}
+
 // sandboxRun is the sandbox of one run.
 type sandboxRun struct {
 	dir    *os.File // state directory, opened once checked so a changed path can't swap it

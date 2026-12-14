@@ -427,6 +427,10 @@ yafe refuses paths which overlap its data, and fails jobs whose `state-dir` does
 `~/.ssh`, `~/.cache` or the Docker socket, need it added to the paths. A writable directory shared by all flows lets
 one flow change what another one runs, for example through a package cache, so add only what is needed.
 
+Secrets with `from: env` or `from: file` are read by yafe, so with the sandbox they only see what the steps could see
+themselves: variables passed to steps, and files below the sandbox paths. Use the [secret store](#secret-store) to give
+sandboxed flows other secrets.
+
 The sandbox doesn't cover yafe's API: the [secret store](#secret-store) requires auth on every listener for that reason.
 
 ### Container

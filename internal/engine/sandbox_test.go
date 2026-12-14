@@ -91,3 +91,33 @@ func TestSandbox_CheckRejectsOverlappingPaths(t *testing.T) {
 		assert.ErrorIs(t, s.Check(), ErrSandbox, paths)
 	}
 }
+
+func TestSandbox_LimitsSecretSources(t *testing.T) {
+	dataDir := t.TempDir()
+	rwDir := t.TempDir()
+	otherDir := t.TempDir()
+	for dir, value := range map[string]string{dataDir: "data", rwDir: "allowed", otherDir: "other"} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "secret"), []byte(value), 0600))
+	}
+	require.NoError(t, os.Symlink(filepath.Join(dataDir, "secret"), filepath.Join(rwDir, "link")))
+	t.Setenv("YAFE_TEST_HIDDEN", "hidden")
+
+	m := NewSecretManager()
+	m.sandbox = &Sandbox{RWPaths: []string{rwDir}, Forbidden: []string{dataDir}}
+	m.env = []string{"VISIBLE=shown"}
+
+	for _, from := range []SecretSource{
+		{File: filepath.Join(dataDir, "secret")},
+		{File: filepath.Join(otherDir, "secret")},
+		{File: filepath.Join(rwDir, "link")},
+		{Env: "YAFE_TEST_HIDDEN"},
+	} {
+		assert.Error(t, m.Load([]SecretDeclaration{{Name: "s", From: from}}), "%+v", from)
+	}
+
+	require.NoError(t, m.Load([]SecretDeclaration{
+		{Name: "file", From: SecretSource{File: filepath.Join(rwDir, "secret")}},
+		{Name: "env", From: SecretSource{Env: "VISIBLE"}},
+	}))
+	assert.Equal(t, map[string]string{"file": "allowed", "env": "shown"}, m.secrets)
+}
