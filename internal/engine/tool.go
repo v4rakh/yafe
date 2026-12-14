@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/rs/zerolog/log"
 )
@@ -40,6 +42,7 @@ type ToolMeta struct {
 // ToolManager handles tool resolution and caching.
 type ToolManager struct {
 	toolsDir string
+	cacheDir string // downloads shared between runs, "" = none
 }
 
 // NewToolManager creates a new tool manager.
@@ -51,6 +54,11 @@ func NewToolManager(toolsDir string) *ToolManager {
 func (m *ToolManager) Initialize() error {
 	if err := os.MkdirAll(m.toolsDir, dirMode); err != nil {
 		return fmt.Errorf("creating tools directory %s: %w", m.toolsDir, err)
+	}
+	if m.cacheDir != "" {
+		if err := os.MkdirAll(m.cacheDir, dirMode); err != nil {
+			return fmt.Errorf("creating tool cache directory %s: %w", m.cacheDir, err)
+		}
 	}
 	log.Debug().Msgf("Initialized tools directory at %s", m.toolsDir)
 	return nil
@@ -101,47 +109,25 @@ func (m *ToolManager) resolveDownloadedTool(ctx context.Context, decl ToolDeclar
 		return nil
 	}
 
-	log.Debug().Msgf("Downloading tool %s from %s", decl.Name, decl.URL)
-
 	retries := decl.Retries
 	if retries < 1 {
 		retries = defaultRetries
 	}
 
+	src, cleanup, err := m.fetch(ctx, decl, retries)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+
 	if isArchiveURL(decl.URL) {
-		// Download archive to temp file
-		tmpFile, err := os.CreateTemp("", "yafe-tool-archive-*")
-		if err != nil {
-			return fmt.Errorf("creating temp file for archive: %w", err)
-		}
-		tmpPath := tmpFile.Name()
-		tmpFile.Close()          //nolint:errcheck,gosec
-		defer os.Remove(tmpPath) //nolint:errcheck
-
-		if err := m.download(ctx, decl.URL, tmpPath, retries); err != nil {
-			return err
-		}
-
-		if decl.SHA256 != "" {
-			if err := m.verifyChecksum(tmpPath, decl.SHA256); err != nil {
-				return err
-			}
-		}
-
-		if err := m.extractArchiveByURL(tmpPath, decl.URL, m.toolsDir, decl.Name, decl.Path); err != nil {
+		if err := m.extractArchiveByURL(src, decl.URL, m.toolsDir, decl.Name, decl.Path); err != nil {
 			return err
 		}
 	} else {
-		// Direct binary download
-		if err := m.download(ctx, decl.URL, toolPath, retries); err != nil {
-			return err
-		}
-
-		if decl.SHA256 != "" {
-			if err := m.verifyChecksum(toolPath, decl.SHA256); err != nil {
-				os.Remove(toolPath) //nolint:errcheck,gosec
-				return err
-			}
+		// A copy, as steps can write to their state directory and must not change the cache
+		if err := copyFile(src, toolPath); err != nil {
+			return fmt.Errorf("copying tool %s: %w", decl.Name, err)
 		}
 
 		//gosec:disable G302 -- tools must be executable
@@ -156,6 +142,120 @@ func (m *ToolManager) resolveDownloadedTool(ctx context.Context, decl ToolDeclar
 
 	log.Debug().Msgf("Tool %s installed at %s", decl.Name, toolPath)
 	return nil
+}
+
+// fetch returns a file with the verified download of decl, and a function which removes it if it is temporary.
+// With a cache directory, downloads with a checksum are kept there under their checksum, so other runs reuse them.
+func (m *ToolManager) fetch(ctx context.Context, decl ToolDeclaration, retries int) (string, func(), error) {
+	cached := m.cacheDir != "" && decl.SHA256 != ""
+	if cached {
+		path := filepath.Join(m.cacheDir, decl.SHA256)
+		if m.verifyChecksum(path, decl.SHA256) == nil {
+			log.Debug().Msgf("Tool %s found in cache at %s", decl.Name, path)
+			// The modification time tells PruneToolCache when the entry was last used
+			now := time.Now()
+			if err := os.Chtimes(path, now, now); err != nil {
+				log.Warn().Err(err).Msgf("Failed to mark tool %s as used in the cache", decl.Name)
+			}
+			return path, func() {}, nil
+		}
+	}
+
+	dir := ""
+	if cached {
+		// Same directory as the cache entry, so the rename below is atomic
+		dir = m.cacheDir
+	}
+	tmpFile, err := os.CreateTemp(dir, ".yafe-tool-*")
+	if err != nil {
+		return "", nil, fmt.Errorf("creating temp file for tool %s: %w", decl.Name, err)
+	}
+	tmpPath := tmpFile.Name()
+	tmpFile.Close()                         //nolint:errcheck,gosec
+	remove := func() { os.Remove(tmpPath) } //nolint:errcheck,gosec
+
+	log.Debug().Msgf("Downloading tool %s from %s", decl.Name, decl.URL)
+	if err := m.download(ctx, decl.URL, tmpPath, retries); err != nil {
+		remove()
+		return "", nil, err
+	}
+	if decl.SHA256 != "" {
+		if err := m.verifyChecksum(tmpPath, decl.SHA256); err != nil {
+			remove()
+			return "", nil, err
+		}
+	}
+	if !cached {
+		return tmpPath, remove, nil
+	}
+
+	// Parallel jobs may download the same tool, the last rename wins with the same content
+	path := filepath.Join(m.cacheDir, decl.SHA256)
+	if err := os.Rename(tmpPath, path); err != nil {
+		remove()
+		return "", nil, fmt.Errorf("caching tool %s: %w", decl.Name, err)
+	}
+	return path, func() {}, nil
+}
+
+// PruneToolCache removes the files in ToolCacheDir which no run used for maxAge, and returns how many and their size
+// in bytes. It skips the round while a run of this engine resolves tools, and runs wait while it prunes.
+func (e *Engine) PruneToolCache(maxAge time.Duration) (int, int64, error) {
+	// Waiting would block all runs behind one stuck download
+	if !e.toolCache.TryLock() {
+		return 0, 0, nil
+	}
+	defer e.toolCache.Unlock()
+
+	entries, err := os.ReadDir(e.ToolCacheDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, 0, nil
+	}
+	if err != nil {
+		return 0, 0, fmt.Errorf("reading tool cache: %w", err)
+	}
+
+	var removed int
+	var freed int64
+	cutoff := time.Now().Add(-maxAge)
+	for _, entry := range entries {
+		info, err := entry.Info()
+		// Leftovers of interrupted downloads are removed alike, other files are not the cache's
+		name := entry.Name()
+		if !sha256Pattern.MatchString(name) && !strings.HasPrefix(name, ".yafe-tool-") {
+			continue
+		}
+		if err != nil || !info.Mode().IsRegular() || info.ModTime().After(cutoff) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(e.ToolCacheDir, entry.Name())); err != nil {
+			return removed, freed, fmt.Errorf("pruning tool cache: %w", err)
+		}
+		removed++
+		freed += info.Size()
+	}
+	return removed, freed, nil
+}
+
+// copyFile copies the file src to dst.
+func copyFile(src, dst string) error {
+	//gosec:disable G304 -- src is a tool download
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close() //nolint:errcheck
+
+	//gosec:disable G304 -- Path is constructed from state dir + tool name
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close() //nolint:errcheck,gosec
+		return err
+	}
+	return out.Close()
 }
 
 // needsDownload checks if tool needs to be downloaded based on meta comparison.

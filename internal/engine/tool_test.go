@@ -7,13 +7,16 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseFlow_Tools_PathOnly(t *testing.T) {
@@ -53,7 +56,7 @@ runs-on: host
 tools:
   - name: mytool
     url: https://example.com/mytool
-    sha256: abc123
+    sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 steps:
   - kind: shell
     cmd: mytool --version
@@ -74,8 +77,8 @@ steps:
 	if tool.URL != "https://example.com/mytool" {
 		t.Errorf("expected URL 'https://example.com/mytool', got %q", tool.URL)
 	}
-	if tool.SHA256 != "abc123" {
-		t.Errorf("expected sha256 'abc123', got %q", tool.SHA256)
+	if tool.SHA256 != "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" {
+		t.Errorf("expected sha256 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', got %q", tool.SHA256)
 	}
 }
 
@@ -86,7 +89,7 @@ tools:
   - name: kubectl
     url: https://example.com/kubectl.tar.gz
     path: bin/kubectl
-    sha256: def456
+    sha256: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
     retries: 3
 steps:
   - kind: shell
@@ -183,6 +186,24 @@ steps:
 	_, err := ParseFlow([]byte(yaml))
 	if err == nil {
 		t.Fatal("expected error for invalid retries")
+	}
+}
+
+func TestParseFlow_Tools_InvalidSHA256(t *testing.T) {
+	for _, sum := range []string{"../../etc/passwd", strings.Repeat("A", 64), "abc"} {
+		yaml := `
+runs-on: host
+tools:
+  - name: mytool
+    url: https://example.com/tool
+    sha256: "` + sum + `"
+steps:
+  - kind: shell
+    cmd: echo "hello"
+`
+		if _, err := ParseFlow([]byte(yaml)); !errors.Is(err, ErrToolInvalidSHA256) {
+			t.Errorf("sha256 %q: expected ErrToolInvalidSHA256, got %v", sum, err)
+		}
 	}
 }
 
@@ -375,6 +396,136 @@ func TestToolManager_DownloadBinary_Cached(t *testing.T) {
 
 	if callCount != 1 {
 		t.Errorf("expected 1 download, got %d", callCount)
+	}
+}
+
+func TestToolManager_SharedCache(t *testing.T) {
+	content := "binary content"
+	h := sha256.Sum256([]byte(content))
+	checksum := hex.EncodeToString(h[:])
+	callCount := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		callCount++
+		w.Write([]byte(content))
+	}))
+	defer server.Close()
+
+	cacheDir := filepath.Join(t.TempDir(), "cache")
+	resolve := func(decl ToolDeclaration) string {
+		t.Helper()
+		tm := NewToolManager(filepath.Join(t.TempDir(), "_tools"))
+		tm.cacheDir = cacheDir
+		if err := tm.Initialize(); err != nil {
+			t.Fatalf("failed to initialize: %v", err)
+		}
+		if err := tm.Resolve(t.Context(), []ToolDeclaration{decl}); err != nil {
+			t.Fatalf("resolve failed: %v", err)
+		}
+		return filepath.Join(tm.ToolsDir(), decl.Name)
+	}
+	decl := ToolDeclaration{Name: "mytool", URL: server.URL + "/mytool", SHA256: checksum, Retries: 1}
+
+	// A step changing its copy must not change the cache
+	toolPath := resolve(decl)
+	if err := os.WriteFile(toolPath, []byte("changed"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(resolve(decl)); string(data) != content {
+		t.Errorf("expected %q from cache, got %q", content, data)
+	}
+	if callCount != 1 {
+		t.Errorf("expected 1 download for two runs, got %d", callCount)
+	}
+
+	// A broken cache entry is downloaded again
+	if err := os.WriteFile(filepath.Join(cacheDir, checksum), []byte("broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	resolve(decl)
+	if callCount != 2 {
+		t.Errorf("expected a download for the broken entry, got %d downloads", callCount)
+	}
+
+	// Without checksum, nothing is cached
+	resolve(ToolDeclaration{Name: "other", URL: server.URL + "/other", Retries: 1})
+	resolve(ToolDeclaration{Name: "other", URL: server.URL + "/other", Retries: 1})
+	if callCount != 4 {
+		t.Errorf("expected a download per run without checksum, got %d downloads", callCount)
+	}
+	if entries, _ := os.ReadDir(cacheDir); len(entries) != 1 {
+		t.Errorf("expected only the checksum entry in the cache, got %d entries", len(entries))
+	}
+}
+
+func TestEngine_PruneToolCache(t *testing.T) {
+	content := "binary content"
+	h := sha256.Sum256([]byte(content))
+	checksum := hex.EncodeToString(h[:])
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(content))
+	}))
+	defer server.Close()
+
+	e := NewEngine()
+	e.ToolCacheDir = t.TempDir()
+	unused, fresh := strings.Repeat("b", 64), strings.Repeat("c", 64)
+	old := time.Now().Add(-48 * time.Hour)
+	// "keys.json" stands for other files in a misconfigured directory
+	for _, name := range []string{checksum, unused, ".yafe-tool-leftover", "keys.json"} {
+		path := filepath.Join(e.ToolCacheDir, name)
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(e.ToolCacheDir, fresh), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Using the old entry marks it as used
+	flow, err := e.LoadBytes(fmt.Appendf(nil, `
+runs-on: host
+tools:
+  - name: mytool
+    url: %s/mytool
+    sha256: %s
+steps:
+  - kind: shell
+    cmd: "true"
+`, server.URL, checksum))
+	if err != nil {
+		t.Fatalf("failed to load flow: %v", err)
+	}
+	if err := e.Run(t.Context(), flow); err != nil {
+		t.Fatalf("run failed: %v", err)
+	}
+
+	// A run resolving tools makes pruning skip the round instead of waiting
+	e.toolCache.RLock()
+	removed, _, err := e.PruneToolCache(24 * time.Hour)
+	e.toolCache.RUnlock()
+	if err != nil || removed != 0 {
+		t.Fatalf("expected the round to be skipped, got %d removed, error %v", removed, err)
+	}
+
+	removed, freed, err := e.PruneToolCache(24 * time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if removed != 2 || freed != int64(2*len(content)) {
+		t.Errorf("expected 2 files with %d bytes removed, got %d with %d bytes", 2*len(content), removed, freed)
+	}
+	entries, _ := os.ReadDir(e.ToolCacheDir)
+	var names []string
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	want := []string{checksum, fresh, "keys.json"}
+	slices.Sort(want)
+	if !slices.Equal(names, want) {
+		t.Errorf("expected %v to stay, got %v", want, names)
 	}
 }
 

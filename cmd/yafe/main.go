@@ -44,6 +44,7 @@ const (
 	flagFlowsDir           = "flows-dir"
 	flagCleanupDone        = "cleanup-done"
 	flagCleanupFailed      = "cleanup-failed"
+	flagCleanupTools       = "cleanup-tools"
 	flagPollInterval       = "poll-interval"
 	flagWorkers            = "workers"
 	flagStepEnv            = "step-env"
@@ -51,6 +52,7 @@ const (
 	flagStepSandboxPaths   = "step-sandbox-paths"
 	flagStepSandboxRWPaths = "step-sandbox-rw-paths"
 	flagStepTimeout        = "step-timeout"
+	flagToolCacheDir       = "tool-cache-dir"
 	flagSocket             = "socket"
 	flagSocketFile         = "socket-file"
 	flagHTTP               = "http"
@@ -126,6 +128,7 @@ const (
 	envSchedulesDir         = "YAFE_SCHEDULES_DIR"
 	envCleanupDone          = "YAFE_CLEANUP_DONE"
 	envCleanupFailed        = "YAFE_CLEANUP_FAILED"
+	envCleanupTools         = "YAFE_CLEANUP_TOOLS"
 	envPollInterval         = "YAFE_POLL_INTERVAL"
 	envWorkers              = "YAFE_WORKERS"
 	envStepEnv              = "YAFE_STEP_ENV"
@@ -133,6 +136,7 @@ const (
 	envStepSandboxPaths     = "YAFE_STEP_SANDBOX_PATHS"
 	envStepSandboxRWPaths   = "YAFE_STEP_SANDBOX_RW_PATHS"
 	envStepTimeout          = "YAFE_STEP_TIMEOUT"
+	envToolCacheDir         = "YAFE_TOOL_CACHE_DIR"
 	envAuthUser             = "YAFE_AUTH_USER"
 	envAuthKey              = "YAFE_AUTH_KEY"
 	envAuthRole             = "YAFE_AUTH_ROLE"
@@ -269,6 +273,13 @@ var stepTimeoutFlag = &cli.DurationFlag{
 	Sources: cli.EnvVars(envStepTimeout),
 }
 
+// toolCacheDirFlag is shared by run and serve.
+var toolCacheDirFlag = &cli.StringFlag{
+	Name:    flagToolCacheDir,
+	Usage:   "directory which keeps tool downloads with a sha256 for later runs, empty = download for every run",
+	Sources: cli.EnvVars(envToolCacheDir),
+}
+
 // The step sandbox flags are shared by run and serve.
 var (
 	stepSandboxFlag = &cli.BoolFlag{
@@ -298,6 +309,10 @@ func setStepSandbox(cmd *cli.Command, e *engine.Engine, forbidden ...string) err
 	if err != nil {
 		return fmt.Errorf("failed to find yafe's executable for the step sandbox: %w", err)
 	}
+	// Steps get copies of cached tools, a step changing the cache would change them for other jobs
+	if e.ToolCacheDir != "" {
+		forbidden = append(forbidden, e.ToolCacheDir)
+	}
 	sandbox := &engine.Sandbox{
 		Executable: executable,
 		Paths:      cmd.StringSlice(flagStepSandboxPaths),
@@ -315,7 +330,7 @@ func setStepSandbox(cmd *cli.Command, e *engine.Engine, forbidden ...string) err
 var runCmd = &cli.Command{
 	Name:  "run",
 	Usage: "run /path/to/flow.yaml directly",
-	Flags: []cli.Flag{stepEnvFlag, stepTimeoutFlag, stepSandboxFlag, stepSandboxPathsFlag, stepSandboxRWPathsFlag},
+	Flags: []cli.Flag{stepEnvFlag, stepTimeoutFlag, toolCacheDirFlag, stepSandboxFlag, stepSandboxPathsFlag, stepSandboxRWPathsFlag},
 	Action: func(ctx context.Context, cmd *cli.Command) error {
 		if !cmd.Args().Present() || cmd.Args().Len() < 1 {
 			return cli.Exit(errors.New("args required - try 'run help'"), 1)
@@ -325,6 +340,7 @@ var runCmd = &cli.Command{
 		e := engine.NewEngine()
 		e.StepEnv = cmd.StringSlice(flagStepEnv)
 		e.StepTimeout = cmd.Duration(flagStepTimeout)
+		e.ToolCacheDir = cmd.String(flagToolCacheDir)
 
 		if err := setStepSandbox(cmd, e); err != nil {
 			return cli.Exit(err, 1)
@@ -416,6 +432,12 @@ var serveCmd = &cli.Command{
 			Sources: cli.EnvVars(envCleanupFailed),
 		},
 		&cli.DurationFlag{
+			Name:    flagCleanupTools,
+			Value:   30 * 24 * time.Hour,
+			Usage:   "retention period for tool downloads no job used, only with --" + flagToolCacheDir + " (0 to keep them)",
+			Sources: cli.EnvVars(envCleanupTools),
+		},
+		&cli.DurationFlag{
 			Name:    flagPollInterval,
 			Value:   queue.DefaultWorkerConfig().PollInterval,
 			Usage:   "interval for polling the queue for new jobs",
@@ -429,6 +451,7 @@ var serveCmd = &cli.Command{
 		},
 		stepEnvFlag,
 		stepTimeoutFlag,
+		toolCacheDirFlag,
 		stepSandboxFlag,
 		stepSandboxPathsFlag,
 		stepSandboxRWPathsFlag,
@@ -791,6 +814,7 @@ var serveCmd = &cli.Command{
 		e := engine.NewEngine()
 		e.StepEnv = cmd.StringSlice(flagStepEnv)
 		e.StepTimeout = cmd.Duration(flagStepTimeout)
+		e.ToolCacheDir = cmd.String(flagToolCacheDir)
 		forbidden := []string{queueDir, flowsDir, schedulesDir, keysFile, secretsFile}
 		if authFile != "" {
 			forbidden = append(forbidden, authFile)
@@ -808,6 +832,9 @@ var serveCmd = &cli.Command{
 		workerConfig.Workers = workers
 		if secretManager != nil {
 			workerConfig.Secrets = secretManager.ForFlow
+		}
+		if cleanupTools := cmd.Duration(flagCleanupTools); e.ToolCacheDir != "" && cleanupTools > 0 {
+			workerConfig.ToolCleanup = func() (int, int64, error) { return e.PruneToolCache(cleanupTools) }
 		}
 		w := queue.NewWorker(q, reg, e, workerConfig)
 

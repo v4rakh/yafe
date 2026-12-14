@@ -82,6 +82,7 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 | `YAFE_FLOWS_DIR`                   | Flows directory                                                                         | `/data/flows`          |
 | `YAFE_CLEANUP_DONE`                | Retention for completed jobs, `0` keeps them                                            | `168h` (7 days)        |
 | `YAFE_CLEANUP_FAILED`              | Retention for failed jobs, `0` keeps them                                               | `720h` (30 days)       |
+| `YAFE_CLEANUP_TOOLS`               | Retention for cached tool downloads no job used, `0` keeps them                         | `720h` (30 days)       |
 | `YAFE_POLL_INTERVAL`               | Queue poll interval                                                                     | `1s`                   |
 | `YAFE_WORKERS`                     | Number of jobs to run at the same time                                                  | `1`                    |
 | `YAFE_STEP_ENV`                    | Variables steps get from yafe's environment (comma-separated), others are left out      | see below              |
@@ -89,6 +90,7 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 | `YAFE_STEP_SANDBOX_PATHS`          | Directories sandboxed steps can read and execute (comma-separated)                      | see below              |
 | `YAFE_STEP_SANDBOX_RW_PATHS`       | Directories sandboxed steps can also write (comma-separated)                            | -                      |
 | `YAFE_STEP_TIMEOUT`                | Longest time a step may run, also if its own `timeout` is longer, `0` turns it off      | `0`                    |
+| `YAFE_TOOL_CACHE_DIR`              | Keeps tool downloads for later runs, see [tool fields](#tool-fields)                    | `/data/tools`          |
 | `YAFE_SCHEDULES_DIR`               | Schedules directory                                                                     | `/data/schedules`      |
 | `YAFE_AUTH_USER`                   | Single user name                                                                        | -                      |
 | `YAFE_AUTH_KEY`                    | Single user bcrypt-hashed key                                                           | -                      |
@@ -558,11 +560,15 @@ Additional examples are provided below or inside the `_doc/` folder.
 | `name`    | `string`  | ✅ Yes   | -       | Command name. Without `url`, the flow fails unless it is in `PATH`                          |
 | `url`     | `string`  | No       | -       | Download URL of the binary or of an archive (`.tar.gz`, `.tgz`, `.tar.bz2`, `.tar`, `.zip`) |
 | `path`    | `string`  | No*      | -       | Path of the binary inside the archive. *Required for archives, not allowed otherwise        |
-| `sha256`  | `string`  | No       | -       | Expected SHA-256 of the download                                                            |
+| `sha256`  | `string`  | No       | -       | Expected SHA-256 of the download, in lowercase hex                                          |
 | `retries` | `integer` | No       | `1`     | Download attempts                                                                           |
 
 Downloaded tools are added to the `PATH` of every step. They are stored in `state-dir`, so they are downloaded again
-on each run unless `state-dir` is kept. Besides `bash` and coreutils, the container image contains `grep`, `sed`, `awk`,
+on each run unless `state-dir` is kept. With `YAFE_TOOL_CACHE_DIR` (or `--tool-cache-dir` for `serve` and `run`),
+downloads with a `sha256` are kept in that directory and reused by all later runs; each run gets its own copy. `serve`
+removes downloads no job used for `YAFE_CLEANUP_TOOLS`. `yafe run` does not, and a run sharing the directory with
+`serve` can fail if its download is removed at that moment. Removed downloads are downloaded again when needed.
+Besides `bash` and coreutils, the container image contains `grep`, `sed`, `awk`,
 `find`, `xargs`, `diff`, `tar`, `gzip` and `jq`. It only runs statically linked downloads: it has no
 `/lib64/ld-linux-x86-64.so.2`, which dynamically linked binaries from other distributions expect.
 

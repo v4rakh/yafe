@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -103,6 +104,11 @@ type Engine struct {
 	Sandbox *Sandbox
 	// StepTimeout limits every step, also those with a longer timeout of their own, 0 = no limit.
 	StepTimeout time.Duration
+	// ToolCacheDir keeps tool downloads with a checksum for later runs, "" = every run downloads its tools.
+	ToolCacheDir string
+
+	// toolCache is held for reading while jobs take tools from the cache, and for writing while it is pruned
+	toolCache sync.RWMutex
 }
 
 // NewEngine creates a new engine which passes DefaultStepEnv to steps.
@@ -174,10 +180,14 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 	// Resolve tools before any step execution
 	if len(flow.Tools) > 0 {
 		toolManager := NewToolManager(filepath.Join(state.BaseDir(), toolsDirName))
+		toolManager.cacheDir = e.ToolCacheDir
 		if err := toolManager.Initialize(); err != nil {
 			return fmt.Errorf("initializing tools: %w", err)
 		}
-		if err := toolManager.Resolve(ctx, flow.Tools); err != nil {
+		e.toolCache.RLock()
+		err := toolManager.Resolve(ctx, flow.Tools)
+		e.toolCache.RUnlock()
+		if err != nil {
 			return fmt.Errorf("resolving tools: %w", err)
 		}
 		state.SetToolManager(toolManager)

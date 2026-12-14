@@ -121,6 +121,7 @@
                 "YAFE_SCHEDULES_DIR=/data/schedules"
                 "YAFE_AUTH_KEYS_FILE=/data/keys.json"
                 "YAFE_SECRETS_FILE=/data/secrets.json"
+                "YAFE_TOOL_CACHE_DIR=/data/tools"
                 "SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
               ];
               ExposedPorts = {

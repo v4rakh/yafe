@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -243,6 +244,8 @@ func validateSecrets(scope string, secrets []SecretDeclaration) error {
 	return nil
 }
 
+var sha256Pattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
 // validateTools validates the tools declarations.
 func validateTools(tools []ToolDeclaration) error {
 	seen := make(map[string]bool)
@@ -264,6 +267,11 @@ func validateTools(tools []ToolDeclaration) error {
 
 		if tool.Retries < 1 {
 			return fmt.Errorf("tool %q: %w", tool.Name, ErrToolInvalidRetries)
+		}
+
+		// The checksum names the download in the tool cache
+		if tool.SHA256 != "" && !sha256Pattern.MatchString(tool.SHA256) {
+			return fmt.Errorf("tool %q: %w", tool.Name, ErrToolInvalidSHA256)
 		}
 
 		// Archive URLs require path

@@ -19,6 +19,8 @@ type WorkerConfig struct {
 	Workers         int
 	// Secrets returns the stored secrets granted to a flow, by name. nil = no secret store
 	Secrets func(ctx context.Context, flow string) (map[string]string, error)
+	// ToolCleanup prunes the tool cache with every cleanup and returns the removed files and bytes, nil = never
+	ToolCleanup func() (int, int64, error)
 }
 
 func DefaultWorkerConfig() WorkerConfig {
@@ -63,7 +65,7 @@ func (w *Worker) Run(ctx context.Context) {
 		log.Warn().Int("count", n).Msg("Marked jobs interrupted by the last stop as failed")
 	}
 
-	if w.queue.CleanupEnabled() {
+	if w.queue.CleanupEnabled() || w.config.ToolCleanup != nil {
 		w.wg.Go(func() { w.runCleanup(ctx) })
 	}
 
@@ -138,6 +140,15 @@ func (w *Worker) doCleanup(ctx context.Context) {
 		log.Error().Err(err).Msg("Cleanup failed")
 	} else if cleaned > 0 {
 		log.Info().Int("count", cleaned).Msg("Cleaned up old jobs")
+	}
+
+	if w.config.ToolCleanup == nil {
+		return
+	}
+	if removed, freed, err := w.config.ToolCleanup(); err != nil {
+		log.Error().Err(err).Msg("Tool cache cleanup failed")
+	} else if removed > 0 {
+		log.Info().Int("count", removed).Int64("bytes", freed).Msg("Cleaned up unused tool downloads")
 	}
 }
 

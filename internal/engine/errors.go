@@ -54,5 +54,6 @@ var (
 	ErrDuplicateTool      = errors.New("duplicate tool name")
 	ErrToolNameRequired   = errors.New("tool name is required")
 	ErrToolInvalidRetries = errors.New("retries must be >= 1")
+	ErrToolInvalidSHA256  = errors.New("sha256 must be 64 lowercase hex characters")
 	ErrToolBinaryNotFound = errors.New("binary not found in archive")
 )
