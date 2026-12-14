@@ -139,6 +139,8 @@ func (q *JobQueue) GetJob(ctx context.Context, jobID string) (*Job, JobStatus, e
 	return q.store.Get(ctx, jobID)
 }
 
+// DeleteJob deletes a job which isn't running. A pending job claimed or canceled meanwhile is looked up again, it
+// never returns to pending.
 func (q *JobQueue) DeleteJob(ctx context.Context, jobID string) error {
 	job, status, err := q.store.Get(ctx, jobID)
 	if err != nil {
@@ -148,9 +150,15 @@ func (q *JobQueue) DeleteJob(ctx context.Context, jobID string) error {
 	if status == JobStatusRunning {
 		return ErrJobRunning
 	}
-	return q.store.Delete(ctx, job, status)
+	err = q.store.Delete(ctx, job, status)
+	if errors.Is(err, ErrJobNotFound) && status == JobStatusPending {
+		return q.DeleteJob(ctx, jobID)
+	}
+	return err
 }
 
+// CancelJob cancels a pending or running job. A running job which no worker tracks is either canceled once one does,
+// or finished, as workers store the result before they stop tracking a job.
 func (q *JobQueue) CancelJob(ctx context.Context, jobID string) error {
 	job, status, err := q.store.Get(ctx, jobID)
 	if err != nil {
@@ -173,9 +181,14 @@ func (q *JobQueue) CancelJob(ctx context.Context, jobID string) error {
 		defer q.mu.Unlock()
 		if cancel, ok := q.running[jobID]; ok {
 			cancel(ErrJobCanceled)
-		} else {
-			q.canceled[jobID] = true
+			return nil
 		}
+		if _, status, err := q.store.Get(ctx, jobID); err != nil {
+			return err
+		} else if status != JobStatusRunning {
+			return ErrJobFinished
+		}
+		q.canceled[jobID] = true
 		return nil
 	case JobStatusDone, JobStatusFailed:
 		return ErrJobFinished
