@@ -197,6 +197,24 @@ steps:
 	// Tests engine step iteration + RunsOn orchestration
 }
 
+func TestEngine_Run_CmdStartingWithComment(t *testing.T) {
+	e := NewEngine()
+	flow, err := e.LoadBytes([]byte(`
+runs-on: host
+steps:
+  - kind: shell
+    cmd: |
+      # build it
+      echo ran
+      exit 3
+`))
+	require.NoError(t, err)
+
+	var out bytes.Buffer
+	require.Error(t, e.Run(t.Context(), flow, WithLogWriter(&out)))
+	assert.Contains(t, out.String(), "ran")
+}
+
 func TestEngine_Run_StateSharing_Variables(t *testing.T) {
 	yamlData := []byte(`
 runs-on: host

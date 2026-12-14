@@ -79,10 +79,6 @@ func (s *ShellStep) ResolveTemplates(state *StateManager, secrets *SecretManager
 
 // Execute runs a step.
 func (s *ShellStep) Execute(ctx context.Context, runID string, state *StateManager) error {
-	if strings.HasPrefix(strings.TrimSpace(s.Cmd), "#") {
-		return nil
-	}
-
 	// Sandboxed steps can only read their own state directory
 	var sandbox *sandboxRun
 	scriptDir := ""
