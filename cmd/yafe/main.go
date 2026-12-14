@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	golog "log"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -936,7 +937,7 @@ var jobsEnqueueCmd = &cli.Command{
 			return cli.Exit(errors.New("flow name required"), 1)
 		}
 
-		c, err := newClient(cmd)
+		c, err := newClient(ctx, cmd)
 		if err != nil {
 			return cli.Exit(err, 1)
 		}
@@ -979,7 +980,7 @@ var jobsListCmd = &cli.Command{
 		},
 	},
 	Action: func(ctx context.Context, cmd *cli.Command) error {
-		c, err := newClient(cmd)
+		c, err := newClient(ctx, cmd)
 		if err != nil {
 			return cli.Exit(err, 1)
 		}
@@ -1037,7 +1038,7 @@ var jobsGetCmd = &cli.Command{
 			return cli.Exit(errors.New("job ID required"), 1)
 		}
 
-		c, err := newClient(cmd)
+		c, err := newClient(ctx, cmd)
 		if err != nil {
 			return cli.Exit(err, 1)
 		}
@@ -1097,7 +1098,7 @@ var jobsLogsCmd = &cli.Command{
 			return cli.Exit(errors.New("job ID required"), 1)
 		}
 
-		c, err := newClient(cmd)
+		c, err := newClient(ctx, cmd)
 		if err != nil {
 			return cli.Exit(err, 1)
 		}
@@ -1122,7 +1123,7 @@ var jobsCancelCmd = &cli.Command{
 			return cli.Exit(errors.New("job ID required"), 1)
 		}
 
-		c, err := newClient(cmd)
+		c, err := newClient(ctx, cmd)
 		if err != nil {
 			return cli.Exit(err, 1)
 		}
@@ -1146,7 +1147,7 @@ var jobsDequeueCmd = &cli.Command{
 			return cli.Exit(errors.New("job ID required"), 1)
 		}
 
-		c, err := newClient(cmd)
+		c, err := newClient(ctx, cmd)
 		if err != nil {
 			return cli.Exit(err, 1)
 		}
@@ -1171,7 +1172,7 @@ var flowsListCmd = &cli.Command{
 		},
 	},
 	Action: func(ctx context.Context, cmd *cli.Command) error {
-		c, err := newClient(cmd)
+		c, err := newClient(ctx, cmd)
 		if err != nil {
 			return cli.Exit(err, 1)
 		}
@@ -1214,7 +1215,7 @@ var flowsGetCmd = &cli.Command{
 			return cli.Exit(errors.New("flow name required"), 1)
 		}
 
-		c, err := newClient(cmd)
+		c, err := newClient(ctx, cmd)
 		if err != nil {
 			return cli.Exit(err, 1)
 		}
@@ -1239,7 +1240,7 @@ var flowsAddCmd = &cli.Command{
 			return cli.Exit(errors.New("flow name and flow file required"), 1)
 		}
 
-		c, err := newClient(cmd)
+		c, err := newClient(ctx, cmd)
 		if err != nil {
 			return cli.Exit(err, 1)
 		}
@@ -1273,7 +1274,7 @@ var flowsRenameCmd = &cli.Command{
 			return cli.Exit(errors.New("old name and new name required"), 1)
 		}
 
-		c, err := newClient(cmd)
+		c, err := newClient(ctx, cmd)
 		if err != nil {
 			return cli.Exit(err, 1)
 		}
@@ -1299,7 +1300,7 @@ var flowsRemoveCmd = &cli.Command{
 			return cli.Exit(errors.New("flow name required"), 1)
 		}
 
-		c, err := newClient(cmd)
+		c, err := newClient(ctx, cmd)
 		if err != nil {
 			return cli.Exit(err, 1)
 		}
@@ -1324,7 +1325,7 @@ var schedulesListCmd = &cli.Command{
 		},
 	},
 	Action: func(ctx context.Context, cmd *cli.Command) error {
-		c, err := newClient(cmd)
+		c, err := newClient(ctx, cmd)
 		if err != nil {
 			return cli.Exit(err, 1)
 		}
@@ -1388,7 +1389,7 @@ var schedulesGetCmd = &cli.Command{
 			return cli.Exit(errors.New("schedule name required"), 1)
 		}
 
-		c, err := newClient(cmd)
+		c, err := newClient(ctx, cmd)
 		if err != nil {
 			return cli.Exit(err, 1)
 		}
@@ -1488,7 +1489,7 @@ var schedulesAddCmd = &cli.Command{
 			return cli.Exit(errors.New("--cron and --interval are mutually exclusive"), 1)
 		}
 
-		c, err := newClient(cmd)
+		c, err := newClient(ctx, cmd)
 		if err != nil {
 			return cli.Exit(err, 1)
 		}
@@ -1571,7 +1572,7 @@ var schedulesUpdateCmd = &cli.Command{
 			return cli.Exit(errors.New("--cron and --interval are mutually exclusive"), 1)
 		}
 
-		c, err := newClient(cmd)
+		c, err := newClient(ctx, cmd)
 		if err != nil {
 			return cli.Exit(err, 1)
 		}
@@ -1639,7 +1640,7 @@ var schedulesRemoveCmd = &cli.Command{
 			return cli.Exit(errors.New("schedule name required"), 1)
 		}
 
-		c, err := newClient(cmd)
+		c, err := newClient(ctx, cmd)
 		if err != nil {
 			return cli.Exit(err, 1)
 		}
@@ -1663,7 +1664,7 @@ var schedulesEnableCmd = &cli.Command{
 			return cli.Exit(errors.New("schedule name required"), 1)
 		}
 
-		c, err := newClient(cmd)
+		c, err := newClient(ctx, cmd)
 		if err != nil {
 			return cli.Exit(err, 1)
 		}
@@ -1687,7 +1688,7 @@ var schedulesDisableCmd = &cli.Command{
 			return cli.Exit(errors.New("schedule name required"), 1)
 		}
 
-		c, err := newClient(cmd)
+		c, err := newClient(ctx, cmd)
 		if err != nil {
 			return cli.Exit(err, 1)
 		}
@@ -1702,7 +1703,9 @@ var schedulesDisableCmd = &cli.Command{
 	},
 }
 
-func newClient(cmd *cli.Command) (*client.Client, error) {
+// newClient returns a client for the daemon the flags name, by default on the default socket. When nothing listens
+// there, also when a daemon which didn't stop cleanly left the socket file, it uses the default HTTP address.
+func newClient(ctx context.Context, cmd *cli.Command) (*client.Client, error) {
 	apiKey := cmd.String(flagAPIKey)
 
 	// Check for HTTP flag first (takes precedence)
@@ -1714,7 +1717,7 @@ func newClient(cmd *cli.Command) (*client.Client, error) {
 	socketPath := cmd.String(flagClientSocket)
 	if socketPath == "" {
 		socketPath = defaultSocketPath()
-		if _, err := os.Stat(socketPath); os.IsNotExist(err) {
+		if !socketListens(ctx, socketPath) {
 			return client.NewHTTPClient("http://"+defaultHTTPListen, apiKey), nil
 		}
 	}
@@ -1725,6 +1728,16 @@ func newClient(cmd *cli.Command) (*client.Client, error) {
 	}
 
 	return client.NewUnixSocketClient(socketPath, apiKey), nil
+}
+
+// socketListens reports whether a daemon accepts connections on the Unix socket at path.
+func socketListens(ctx context.Context, path string) bool {
+	conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "unix", path)
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
 }
 
 func defaultSocketPath() string {
