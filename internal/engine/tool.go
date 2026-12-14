@@ -8,7 +8,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -29,14 +28,6 @@ type ToolDeclaration struct {
 	Path    string `yaml:"path"`
 	SHA256  string `yaml:"sha256"`
 	Retries int    `yaml:"retries"`
-}
-
-// ToolMeta stores metadata for cache invalidation.
-type ToolMeta struct {
-	URL     string `json:"url"`
-	Path    string `json:"path"`
-	SHA256  string `json:"sha256"`
-	Retries int    `json:"retries"`
 }
 
 // ToolManager handles tool resolution and caching.
@@ -110,16 +101,6 @@ func (m *ToolManager) resolvePathTool(decl ToolDeclaration) error {
 func (m *ToolManager) resolveDownloadedTool(ctx context.Context, decl ToolDeclaration) error {
 	toolPath := filepath.Join(m.toolsDir, decl.Name)
 
-	needsDownload, err := m.needsDownload(decl)
-	if err != nil {
-		return err
-	}
-
-	if !needsDownload {
-		log.Debug().Msgf("Tool %s already cached at %s", decl.Name, toolPath)
-		return nil
-	}
-
 	retries := decl.Retries
 	if retries < 1 {
 		retries = defaultRetries
@@ -145,10 +126,6 @@ func (m *ToolManager) resolveDownloadedTool(ctx context.Context, decl ToolDeclar
 		if err := os.Chmod(toolPath, toolFileMode); err != nil {
 			return fmt.Errorf("making tool %s executable: %w", decl.Name, err)
 		}
-	}
-
-	if err := m.saveMeta(decl); err != nil {
-		return err
 	}
 
 	log.Debug().Msgf("Tool %s installed at %s", decl.Name, toolPath)
@@ -267,32 +244,6 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	return out.Close()
-}
-
-// needsDownload checks if tool needs to be downloaded based on meta comparison.
-func (m *ToolManager) needsDownload(decl ToolDeclaration) (bool, error) {
-	toolPath := filepath.Join(m.toolsDir, decl.Name)
-
-	// Check if binary exists
-	if _, err := os.Stat(toolPath); os.IsNotExist(err) {
-		return true, nil
-	} else if err != nil {
-		return false, fmt.Errorf("checking tool %s: %w", decl.Name, err)
-	}
-
-	// Load existing meta
-	meta, err := m.loadMeta(decl.Name)
-	if err != nil {
-		// No meta or error reading - need to download
-		return true, nil //nolint:nilerr
-	}
-
-	// Compare meta with declaration
-	if meta.URL != decl.URL || meta.Path != decl.Path || meta.SHA256 != decl.SHA256 {
-		return true, nil
-	}
-
-	return false, nil
 }
 
 // download fetches URL to destination with retry support.
@@ -544,46 +495,6 @@ func (m *ToolManager) extractZip(archive, destDir, toolName, binaryPath string) 
 	}
 
 	return fmt.Errorf("%w: %s", ErrToolBinaryNotFound, binaryPath)
-}
-
-// loadMeta loads tool metadata from disk.
-func (m *ToolManager) loadMeta(name string) (*ToolMeta, error) {
-	metaPath := filepath.Join(m.toolsDir, name+toolMetaSuffix)
-
-	//gosec:disable G304 -- path constructed from state dir + tool name
-	data, err := os.ReadFile(metaPath)
-	if err != nil {
-		return nil, err
-	}
-
-	var meta ToolMeta
-	if err := json.Unmarshal(data, &meta); err != nil {
-		return nil, err
-	}
-
-	return &meta, nil
-}
-
-// saveMeta saves tool metadata to disk.
-func (m *ToolManager) saveMeta(decl ToolDeclaration) error {
-	meta := ToolMeta{
-		URL:     decl.URL,
-		Path:    decl.Path,
-		SHA256:  decl.SHA256,
-		Retries: decl.Retries,
-	}
-
-	data, err := json.Marshal(meta)
-	if err != nil {
-		return fmt.Errorf("marshaling tool meta: %w", err)
-	}
-
-	metaPath := filepath.Join(m.toolsDir, decl.Name+toolMetaSuffix)
-	if err := os.WriteFile(metaPath, data, fileMode); err != nil {
-		return fmt.Errorf("writing tool meta: %w", err)
-	}
-
-	return nil
 }
 
 // isArchiveURL checks if URL points to an archive file.

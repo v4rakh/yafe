@@ -321,12 +321,6 @@ func TestToolManager_DownloadBinary(t *testing.T) {
 	if info.Mode()&0111 == 0 {
 		t.Error("tool is not executable")
 	}
-
-	// Verify meta file exists
-	metaPath := filepath.Join(tm.ToolsDir(), "mytool.meta.json")
-	if _, err := os.Stat(metaPath); os.IsNotExist(err) {
-		t.Error("meta file not created")
-	}
 }
 
 func TestToolManager_DownloadBinary_WithChecksum(t *testing.T) {
@@ -370,37 +364,6 @@ func TestToolManager_DownloadBinary_ChecksumMismatch(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("expected error for checksum mismatch")
-	}
-}
-
-func TestToolManager_DownloadBinary_Cached(t *testing.T) {
-	callCount := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		callCount++
-		w.Write([]byte("binary content"))
-	}))
-	defer server.Close()
-
-	tmpDir := t.TempDir()
-	tm := NewToolManager(filepath.Join(tmpDir, "_tools"))
-	if err := tm.Initialize(); err != nil {
-		t.Fatalf("failed to initialize: %v", err)
-	}
-
-	decl := ToolDeclaration{Name: "mytool", URL: server.URL + "/mytool", Retries: 1}
-
-	// First resolve
-	if err := tm.Resolve(t.Context(), []ToolDeclaration{decl}); err != nil {
-		t.Fatalf("first resolve failed: %v", err)
-	}
-
-	// Second resolve should use cache
-	if err := tm.Resolve(t.Context(), []ToolDeclaration{decl}); err != nil {
-		t.Fatalf("second resolve failed: %v", err)
-	}
-
-	if callCount != 1 {
-		t.Errorf("expected 1 download, got %d", callCount)
 	}
 }
 
@@ -531,37 +494,6 @@ steps:
 	slices.Sort(want)
 	if !slices.Equal(names, want) {
 		t.Errorf("expected %v to stay, got %v", want, names)
-	}
-}
-
-func TestToolManager_DownloadBinary_CacheInvalidation(t *testing.T) {
-	callCount := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		callCount++
-		w.Write([]byte("binary content"))
-	}))
-	defer server.Close()
-
-	tmpDir := t.TempDir()
-	tm := NewToolManager(filepath.Join(tmpDir, "_tools"))
-	if err := tm.Initialize(); err != nil {
-		t.Fatalf("failed to initialize: %v", err)
-	}
-
-	// First resolve
-	decl1 := ToolDeclaration{Name: "mytool", URL: server.URL + "/v1/mytool", Retries: 1}
-	if err := tm.Resolve(t.Context(), []ToolDeclaration{decl1}); err != nil {
-		t.Fatalf("first resolve failed: %v", err)
-	}
-
-	// Second resolve with different URL should redownload
-	decl2 := ToolDeclaration{Name: "mytool", URL: server.URL + "/v2/mytool", Retries: 1}
-	if err := tm.Resolve(t.Context(), []ToolDeclaration{decl2}); err != nil {
-		t.Fatalf("second resolve failed: %v", err)
-	}
-
-	if callCount != 2 {
-		t.Errorf("expected 2 downloads due to cache invalidation, got %d", callCount)
 	}
 }
 

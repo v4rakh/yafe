@@ -21,7 +21,6 @@ const (
 
 // Tool constants
 const (
-	toolMetaSuffix = ".meta.json"
 	defaultRetries = 1
 )
 

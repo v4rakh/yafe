@@ -574,8 +574,8 @@ Additional examples are provided below or inside the `_doc/` folder.
 | `sha256`  | `string`  | No       | -       | Expected SHA-256 of the download, in lowercase hex                                          |
 | `retries` | `integer` | No       | `1`     | Download attempts                                                                           |
 
-Downloaded tools are added to the `PATH` of every step. They are stored in `state-dir`, so they are downloaded again
-on each run unless `state-dir` is kept. Many projects publish checksums with their releases, otherwise
+Downloaded tools are added to the `PATH` of every step. Each run downloads them into its `state-dir`, unless the
+cache below has them. Many projects publish checksums with their releases, otherwise
 `curl -sL <url> | sha256sum` prints the `sha256` of a download.
 
 `serve` keeps downloads with a `sha256` in `YAFE_TOOL_CACHE_DIR` (default `$XDG_STATE_HOME/yafe/tools`, `/data/tools`
