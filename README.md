@@ -90,7 +90,7 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 | `YAFE_STEP_SANDBOX_PATHS`          | Directories sandboxed steps can read and execute (comma-separated)                      | see below              |
 | `YAFE_STEP_SANDBOX_RW_PATHS`       | Directories sandboxed steps can also write (comma-separated)                            | -                      |
 | `YAFE_STEP_TIMEOUT`                | Longest time a step may run, also if its own `timeout` is longer, `0` turns it off      | `0`                    |
-| `YAFE_TOOL_CACHE_DIR`              | Keeps tool downloads for later runs, off if empty, see [tool fields](#tool-fields)      | `/data/tools` (image)  |
+| `YAFE_TOOL_CACHE_DIR`              | Keeps tool downloads for later runs, see [tool fields](#tool-fields)                    | `/data/tools`          |
 | `YAFE_TOOL_TIMEOUT`                | Longest time an attempt to download a tool may take, `0` turns it off                   | `0`                    |
 | `YAFE_SCHEDULES_DIR`               | Schedules directory                                                                     | `/data/schedules`      |
 | `YAFE_AUTH_USER`                   | Single user name                                                                        | -                      |
@@ -570,8 +570,9 @@ Downloaded tools are added to the `PATH` of every step. They are stored in `stat
 on each run unless `state-dir` is kept. Many projects publish checksums with their releases, otherwise
 `curl -sL <url> | sha256sum` prints the `sha256` of a download.
 
-With `YAFE_TOOL_CACHE_DIR` (or `--tool-cache-dir` for `serve` and `run`), downloads with a `sha256` are kept in that
-directory and reused by all later runs; each run gets its own copy. Downloads without `sha256` are never cached.
+`serve` keeps downloads with a `sha256` in `YAFE_TOOL_CACHE_DIR` (default `$XDG_STATE_HOME/yafe/tools`, `/data/tools`
+in the image) and reuses them in all later runs; each run gets its own copy. Downloads without `sha256` are never
+cached. `yafe run` only uses a cache when `--tool-cache-dir` or `YAFE_TOOL_CACHE_DIR` is set.
 `serve` removes downloads no job used for `YAFE_CLEANUP_TOOLS`. `yafe run` does not, and a run sharing the directory
 with `serve` can fail if its download is removed at that moment. Removed downloads are downloaded again when needed.
 

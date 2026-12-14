@@ -278,7 +278,7 @@ var stepTimeoutFlag = &cli.DurationFlag{
 // toolCacheDirFlag is shared by run and serve.
 var toolCacheDirFlag = &cli.StringFlag{
 	Name:    flagToolCacheDir,
-	Usage:   "directory which keeps tool downloads with a sha256 for later runs, empty = download for every run",
+	Usage:   "directory which keeps tool downloads with a sha256 for later runs (default for serve: $XDG_STATE_HOME/yafe/tools, run: none)",
 	Sources: cli.EnvVars(envToolCacheDir),
 }
 
@@ -444,7 +444,7 @@ var serveCmd = &cli.Command{
 		&cli.DurationFlag{
 			Name:    flagCleanupTools,
 			Value:   30 * 24 * time.Hour,
-			Usage:   "retention period for tool downloads no job used, only with --" + flagToolCacheDir + " (0 to keep them)",
+			Usage:   "retention period for tool downloads no job used (0 to keep them)",
 			Sources: cli.EnvVars(envCleanupTools),
 		},
 		&cli.DurationFlag{
@@ -825,7 +825,7 @@ var serveCmd = &cli.Command{
 		e := engine.NewEngine()
 		e.StepEnv = cmd.StringSlice(flagStepEnv)
 		e.StepTimeout = cmd.Duration(flagStepTimeout)
-		e.ToolCacheDir = cmd.String(flagToolCacheDir)
+		e.ToolCacheDir = cmp.Or(cmd.String(flagToolCacheDir), filepath.Join(stateHome, "yafe", "tools"))
 		e.ToolTimeout = cmd.Duration(flagToolTimeout)
 		forbidden := []string{queueDir, flowsDir, schedulesDir, keysFile, secretsFile}
 		if authFile != "" {
@@ -845,7 +845,7 @@ var serveCmd = &cli.Command{
 		if secretManager != nil {
 			workerConfig.Secrets = secretManager.ForFlow
 		}
-		if cleanupTools := cmd.Duration(flagCleanupTools); e.ToolCacheDir != "" && cleanupTools > 0 {
+		if cleanupTools := cmd.Duration(flagCleanupTools); cleanupTools > 0 {
 			workerConfig.ToolCleanup = func() (int, int64, error) { return e.PruneToolCache(cleanupTools) }
 		}
 		w := queue.NewWorker(q, reg, e, workerConfig)
