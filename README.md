@@ -91,6 +91,7 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 | `YAFE_STEP_SANDBOX_RW_PATHS`       | Directories sandboxed steps can also write (comma-separated)                            | -                      |
 | `YAFE_STEP_TIMEOUT`                | Longest time a step may run, also if its own `timeout` is longer, `0` turns it off      | `0`                    |
 | `YAFE_TOOL_CACHE_DIR`              | Keeps tool downloads for later runs, see [tool fields](#tool-fields)                    | `/data/tools`          |
+| `YAFE_TOOL_TIMEOUT`                | Longest time an attempt to download a tool may take, `0` turns it off                   | `0`                    |
 | `YAFE_SCHEDULES_DIR`               | Schedules directory                                                                     | `/data/schedules`      |
 | `YAFE_AUTH_USER`                   | Single user name                                                                        | -                      |
 | `YAFE_AUTH_KEY`                    | Single user bcrypt-hashed key                                                           | -                      |
@@ -568,6 +569,7 @@ on each run unless `state-dir` is kept. With `YAFE_TOOL_CACHE_DIR` (or `--tool-c
 downloads with a `sha256` are kept in that directory and reused by all later runs; each run gets its own copy. `serve`
 removes downloads no job used for `YAFE_CLEANUP_TOOLS`. `yafe run` does not, and a run sharing the directory with
 `serve` can fail if its download is removed at that moment. Removed downloads are downloaded again when needed.
+An attempt fails when the server does not answer within a minute, or when it takes longer than `YAFE_TOOL_TIMEOUT`.
 Besides `bash` and coreutils, the container image contains `grep`, `sed`, `awk`,
 `find`, `xargs`, `diff`, `tar`, `gzip` and `jq`. It only runs statically linked downloads: it has no
 `/lib64/ld-linux-x86-64.so.2`, which dynamically linked binaries from other distributions expect.

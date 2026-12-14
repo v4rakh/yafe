@@ -42,8 +42,18 @@ type ToolMeta struct {
 // ToolManager handles tool resolution and caching.
 type ToolManager struct {
 	toolsDir string
-	cacheDir string // downloads shared between runs, "" = none
+	cacheDir string        // downloads shared between runs, "" = none
+	timeout  time.Duration // limits each download attempt, 0 = none
 }
+
+var errToolTimeout = errors.New("download timed out")
+
+// toolClient gives up on servers which take a download but never answer, also without a tool timeout.
+var toolClient = func() *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert
+	transport.ResponseHeaderTimeout = time.Minute
+	return &http.Client{Transport: transport}
+}()
 
 // NewToolManager creates a new tool manager.
 func NewToolManager(toolsDir string) *ToolManager {
@@ -293,7 +303,15 @@ func (m *ToolManager) download(ctx context.Context, url, dest string, retries in
 			log.Debug().Msgf("Download retry %d/%d for %s", attempt, retries, url)
 		}
 
-		err := m.doDownload(ctx, url, dest)
+		attemptCtx, cancel := ctx, context.CancelFunc(func() {})
+		if m.timeout > 0 {
+			attemptCtx, cancel = context.WithTimeoutCause(ctx, m.timeout, errToolTimeout)
+		}
+		err := m.doDownload(attemptCtx, url, dest)
+		if err != nil && errors.Is(context.Cause(attemptCtx), errToolTimeout) {
+			err = fmt.Errorf("%w after %s", errToolTimeout, m.timeout)
+		}
+		cancel()
 		if err == nil {
 			return nil
 		}
@@ -314,7 +332,7 @@ func (m *ToolManager) doDownload(ctx context.Context, url, dest string) error {
 	if err != nil {
 		return err
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := toolClient.Do(req)
 	if err != nil {
 		return err
 	}

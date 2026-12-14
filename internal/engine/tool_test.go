@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -557,6 +558,30 @@ func TestToolManager_DownloadBinary_CacheInvalidation(t *testing.T) {
 
 	if callCount != 2 {
 		t.Errorf("expected 2 downloads due to cache invalidation, got %d", callCount)
+	}
+}
+
+func TestToolManager_DownloadTimeout(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+
+	tm := NewToolManager(filepath.Join(t.TempDir(), "_tools"))
+	tm.timeout = 50 * time.Millisecond
+	if err := tm.Initialize(); err != nil {
+		t.Fatalf("failed to initialize: %v", err)
+	}
+
+	// Every attempt gets its own timeout, so retries still help
+	err := tm.Resolve(t.Context(), []ToolDeclaration{{Name: "mytool", URL: server.URL + "/mytool", Retries: 2}})
+	if !errors.Is(err, errToolTimeout) {
+		t.Fatalf("expected errToolTimeout, got %v", err)
+	}
+	if n := requests.Load(); n != 2 {
+		t.Errorf("expected 2 attempts, got %d", n)
 	}
 }
 

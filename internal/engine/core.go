@@ -106,6 +106,8 @@ type Engine struct {
 	StepTimeout time.Duration
 	// ToolCacheDir keeps tool downloads with a checksum for later runs, "" = every run downloads its tools.
 	ToolCacheDir string
+	// ToolTimeout limits every attempt to download a tool, 0 = no limit.
+	ToolTimeout time.Duration
 
 	// toolCache is held for reading while jobs take tools from the cache, and for writing while it is pruned
 	toolCache sync.RWMutex
@@ -181,6 +183,7 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 	if len(flow.Tools) > 0 {
 		toolManager := NewToolManager(filepath.Join(state.BaseDir(), toolsDirName))
 		toolManager.cacheDir = e.ToolCacheDir
+		toolManager.timeout = e.ToolTimeout
 		if err := toolManager.Initialize(); err != nil {
 			return fmt.Errorf("initializing tools: %w", err)
 		}

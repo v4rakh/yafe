@@ -53,6 +53,7 @@ const (
 	flagStepSandboxRWPaths = "step-sandbox-rw-paths"
 	flagStepTimeout        = "step-timeout"
 	flagToolCacheDir       = "tool-cache-dir"
+	flagToolTimeout        = "tool-timeout"
 	flagSocket             = "socket"
 	flagSocketFile         = "socket-file"
 	flagHTTP               = "http"
@@ -137,6 +138,7 @@ const (
 	envStepSandboxRWPaths   = "YAFE_STEP_SANDBOX_RW_PATHS"
 	envStepTimeout          = "YAFE_STEP_TIMEOUT"
 	envToolCacheDir         = "YAFE_TOOL_CACHE_DIR"
+	envToolTimeout          = "YAFE_TOOL_TIMEOUT"
 	envAuthUser             = "YAFE_AUTH_USER"
 	envAuthKey              = "YAFE_AUTH_KEY"
 	envAuthRole             = "YAFE_AUTH_ROLE"
@@ -280,6 +282,13 @@ var toolCacheDirFlag = &cli.StringFlag{
 	Sources: cli.EnvVars(envToolCacheDir),
 }
 
+// toolTimeoutFlag is shared by run and serve.
+var toolTimeoutFlag = &cli.DurationFlag{
+	Name:    flagToolTimeout,
+	Usage:   "longest time an attempt to download a tool may take, 0 = no limit",
+	Sources: cli.EnvVars(envToolTimeout),
+}
+
 // The step sandbox flags are shared by run and serve.
 var (
 	stepSandboxFlag = &cli.BoolFlag{
@@ -330,7 +339,7 @@ func setStepSandbox(cmd *cli.Command, e *engine.Engine, forbidden ...string) err
 var runCmd = &cli.Command{
 	Name:  "run",
 	Usage: "run /path/to/flow.yaml directly",
-	Flags: []cli.Flag{stepEnvFlag, stepTimeoutFlag, toolCacheDirFlag, stepSandboxFlag, stepSandboxPathsFlag, stepSandboxRWPathsFlag},
+	Flags: []cli.Flag{stepEnvFlag, stepTimeoutFlag, toolCacheDirFlag, toolTimeoutFlag, stepSandboxFlag, stepSandboxPathsFlag, stepSandboxRWPathsFlag},
 	Action: func(ctx context.Context, cmd *cli.Command) error {
 		if !cmd.Args().Present() || cmd.Args().Len() < 1 {
 			return cli.Exit(errors.New("args required - try 'run help'"), 1)
@@ -341,6 +350,7 @@ var runCmd = &cli.Command{
 		e.StepEnv = cmd.StringSlice(flagStepEnv)
 		e.StepTimeout = cmd.Duration(flagStepTimeout)
 		e.ToolCacheDir = cmd.String(flagToolCacheDir)
+		e.ToolTimeout = cmd.Duration(flagToolTimeout)
 
 		if err := setStepSandbox(cmd, e); err != nil {
 			return cli.Exit(err, 1)
@@ -452,6 +462,7 @@ var serveCmd = &cli.Command{
 		stepEnvFlag,
 		stepTimeoutFlag,
 		toolCacheDirFlag,
+		toolTimeoutFlag,
 		stepSandboxFlag,
 		stepSandboxPathsFlag,
 		stepSandboxRWPathsFlag,
@@ -815,6 +826,7 @@ var serveCmd = &cli.Command{
 		e.StepEnv = cmd.StringSlice(flagStepEnv)
 		e.StepTimeout = cmd.Duration(flagStepTimeout)
 		e.ToolCacheDir = cmd.String(flagToolCacheDir)
+		e.ToolTimeout = cmd.Duration(flagToolTimeout)
 		forbidden := []string{queueDir, flowsDir, schedulesDir, keysFile, secretsFile}
 		if authFile != "" {
 			forbidden = append(forbidden, authFile)
