@@ -336,6 +336,8 @@ func setStepSandbox(cmd *cli.Command, e *engine.Engine, forbidden ...string) err
 	return nil
 }
 
+// runCmd runs a flow without a daemon. Steps run in their own session, so they don't get the terminal's signals, and
+// are stopped on SIGINT and SIGTERM instead.
 var runCmd = &cli.Command{
 	Name:  "run",
 	Usage: "run /path/to/flow.yaml directly",
@@ -344,6 +346,9 @@ var runCmd = &cli.Command{
 		if !cmd.Args().Present() || cmd.Args().Len() < 1 {
 			return cli.Exit(errors.New("args required - try 'run help'"), 1)
 		}
+
+		ctx, cancel := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
+		defer cancel()
 
 		engine.ConfigureLogger(ctx)
 		e := engine.NewEngine()
