@@ -233,4 +233,20 @@ func TestMiddleware_BearerToken(t *testing.T) {
 		rec := serve(handler(keys, nil), "Authorization", "Bearer abc")
 		assert.Equal(t, http.StatusUnauthorized, rec.Code)
 	})
+
+	t.Run("invalid tokens count as failed logins", func(t *testing.T) {
+		calls := 0
+		h := handler(keys, verifierFunc(func() (*User, error) { calls++; return nil, errors.New("bad") }))
+		for range DefaultMaxFailures {
+			assert.Equal(t, http.StatusUnauthorized, serve(h, "Authorization", "Bearer abc").Code)
+		}
+		assert.Equal(t, http.StatusTooManyRequests, serve(h, "Authorization", "Bearer abc").Code)
+		assert.Equal(t, DefaultMaxFailures, calls)
+	})
+}
+
+type verifierFunc func() (*User, error)
+
+func (f verifierFunc) Verify(context.Context, string) (*User, error) {
+	return f()
 }

@@ -139,6 +139,11 @@ func (l *loginLimiter) precheck(hash [sha256.Size]byte, client netip.Addr) (user
 		delete(l.known, hash)
 	}
 
+	return nil, l.blockedLocked(client, now)
+}
+
+// blockedLocked reports whether the client has too many failed logins. l.mu must be held.
+func (l *loginLimiter) blockedLocked(client netip.Addr, now time.Time) bool {
 	if now.After(l.resetAt) {
 		clear(l.failures)
 		l.resetAt = now.Add(l.limits.Window)
@@ -146,11 +151,31 @@ func (l *loginLimiter) precheck(hash [sha256.Size]byte, client netip.Addr) (user
 
 	// Unix socket clients have no address
 	if !client.IsValid() {
-		return nil, false
+		return false
 	}
 
 	count, tracked := l.failures[client]
-	return nil, count >= l.limits.MaxFailures || (!tracked && len(l.failures) >= l.limits.MaxClients)
+	return count >= l.limits.MaxFailures || (!tracked && len(l.failures) >= l.limits.MaxClients)
+}
+
+// verify checks a bearer token. Invalid ones count as failed logins, as each can make the verifier fetch the
+// identity provider's keys.
+func (l *loginLimiter) verify(r *http.Request, tokens TokenVerifier, token string) (*User, error) {
+	client := clientAddr(r, l.limits.TrustedProxies)
+	l.mu.Lock()
+	blocked := l.blockedLocked(client, time.Now())
+	l.mu.Unlock()
+	if blocked {
+		return nil, errTooManyLogins
+	}
+
+	user, err := tokens.Verify(r.Context(), token)
+	if err != nil && client.IsValid() {
+		l.mu.Lock()
+		l.failures[client]++
+		l.mu.Unlock()
+	}
+	return user, err
 }
 
 // generation changes when the authenticator reloads its users.

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -32,7 +33,7 @@ func writeError(w http.ResponseWriter, code int, message string) {
 // If both are nil and required is false, all requests pass through.
 // If both are nil and required is true, all requests are rejected.
 // Otherwise, requests with valid credentials get user in context.
-// Clients with too many failed API key logins are rejected according to limits.
+// Clients with too many failed logins, by API key or token, are rejected according to limits.
 func Middleware(auth Authenticator, tokens TokenVerifier, required bool, limits LoginLimits) func(http.Handler) http.Handler {
 	limiter := newLoginLimiter(auth, limits)
 
@@ -57,7 +58,16 @@ func Middleware(auth Authenticator, tokens TokenVerifier, required bool, limits 
 			}
 
 			if token, ok := bearerToken(r); ok && tokens != nil {
-				user, err := tokens.Verify(r.Context(), token)
+				user, err := limiter.verify(r, tokens, token)
+				if errors.Is(err, errTooManyLogins) {
+					log.Warn().
+						Str("method", r.Method).
+						Str("path", r.URL.Path).
+						Str("remote", r.RemoteAddr).
+						Msg("Too many login attempts")
+					writeError(w, http.StatusTooManyRequests, err.Error())
+					return
+				}
 				if err != nil {
 					log.Warn().
 						Err(err).
