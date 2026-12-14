@@ -562,7 +562,8 @@ Additional examples are provided below or inside the `_doc/` folder.
 | `retries` | `integer` | No       | `1`     | Download attempts                                                                           |
 
 Downloaded tools are added to the `PATH` of every step. They are stored in `state-dir`, so they are downloaded again
-on each run unless `state-dir` is kept. The container image only runs statically linked downloads: it has no
+on each run unless `state-dir` is kept. Besides `bash` and coreutils, the container image contains `grep`, `sed`, `awk`,
+`find`, `xargs`, `diff`, `tar`, `gzip` and `jq`. It only runs statically linked downloads: it has no
 `/lib64/ld-linux-x86-64.so.2`, which dynamically linked binaries from other distributions expect.
 
 ### Step Fields

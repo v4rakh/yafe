@@ -89,6 +89,14 @@
               pkgs.bash
               pkgs.cacert
               pkgs.coreutils
+              pkgs.diffutils
+              pkgs.findutils
+              pkgs.gawk
+              pkgs.gnugrep
+              pkgs.gnused
+              pkgs.gnutar
+              pkgs.gzip
+              pkgs.jq
               pkgs.dockerTools.usrBinEnv
             ];
             enableFakechroot = true;
