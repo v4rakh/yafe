@@ -1,0 +1,14 @@
+# Step timeout
+# Demonstrates: limiting how long a step may run
+# Note: The second step runs longer than its timeout, so it is stopped and the job fails
+runs-on: host
+steps:
+  - cmd: echo "Finished in time"
+    kind: shell
+    timeout: 10s
+  - cmd: |
+      echo "Waiting for something that never happens"
+      sleep 300
+      echo "Never printed"
+    kind: shell
+    timeout: 1s

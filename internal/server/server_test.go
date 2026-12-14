@@ -1123,6 +1123,21 @@ func TestE2E_Examples(t *testing.T) {
 		logs := env.getJobLogs(t, jobID)
 		assert.Contains(t, logs, "hello world")
 	})
+
+	t.Run("17_step_timeout", func(t *testing.T) {
+		env := setupE2EEnvironment(t)
+		defer env.cleanup()
+
+		env.addFlowFromFile(t, "step-timeout", filepath.Join(examplesDir, "17_step_timeout.yaml"))
+		jobID := env.enqueueJob(t, "step-timeout", nil)
+		status := env.waitForJob(t, jobID, 15*time.Second)
+
+		assert.Equal(t, queue.JobStatusFailed, status)
+		logs := env.getJobLogs(t, jobID)
+		assert.Contains(t, logs, "Finished in time")
+		assert.Contains(t, logs, "Waiting for something that never happens")
+		assert.NotContains(t, logs, "Never printed")
+	})
 }
 
 func TestE2E_BackgroundProcess(t *testing.T) {

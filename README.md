@@ -579,7 +579,7 @@ on each run unless `state-dir` is kept. The container image only runs statically
 | `timeout` | `string`                   | No       | -       | Longest time the step may run, e.g. `15m` or `2h`     |
 
 A step which runs longer than its `timeout` is stopped, and the flow fails. `YAFE_STEP_TIMEOUT` (or `--step-timeout` for
-`serve` and `run`) limits every step, also those with a longer `timeout`.
+`serve` and `run`) limits every step, also those with a longer `timeout`. See [the example](_doc/examples/17_step_timeout.yaml).
 
 **Background processes:** A step does not wait for processes it leaves running in the background (`my-command &`), so later
 steps can use them. Use `wait` if they must finish first, see [the example](_doc/examples/15_background_process.yaml).
@@ -675,6 +675,14 @@ steps:
           echo "Line 1"
           echo "Line 2"
       kind: shell
+```
+
+```yaml
+# timeout
+steps:
+    - cmd: ./run-migrations.sh
+      kind: shell
+      timeout: 15m # stopped after 15 minutes, which fails the flow
 ```
 
 ```yaml
