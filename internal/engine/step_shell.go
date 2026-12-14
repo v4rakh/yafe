@@ -151,15 +151,8 @@ func (s *ShellStep) Execute(ctx context.Context, runID string, state *StateManag
 		cmd.Env = slices.Concat(state.env, s.Env)
 	}
 
-	// Prepend tools directory to PATH
 	if state.ToolManager() != nil {
-		toolsDir := state.ToolManager().ToolsDir()
-		i := slices.IndexFunc(cmd.Env, func(env string) bool { return strings.HasPrefix(env, "PATH=") })
-		if i < 0 {
-			cmd.Env = append(cmd.Env, "PATH="+toolsDir)
-		} else {
-			cmd.Env[i] = "PATH=" + toolsDir + string(os.PathListSeparator) + cmd.Env[i][5:]
-		}
+		cmd.Env = prependPath(cmd.Env, state.ToolManager().ToolsDir())
 	}
 
 	// Add job inputs as YAFE_INPUT_* environment variables
@@ -181,4 +174,20 @@ func (s *ShellStep) Execute(ctx context.Context, runID string, state *StateManag
 	}
 
 	return nil
+}
+
+// prependPath puts dir in front of the PATH in env. The last PATH wins, such as a step's own. Without any, programs
+// search the default PATH, which this keeps.
+func prependPath(env []string, dir string) []string {
+	i := -1
+	for j, e := range env {
+		if strings.HasPrefix(e, "PATH=") {
+			i = j
+		}
+	}
+	if i < 0 {
+		return append(env, "PATH="+dir+string(os.PathListSeparator)+defaultPath)
+	}
+	env[i] = "PATH=" + dir + string(os.PathListSeparator) + env[i][len("PATH="):]
+	return env
 }

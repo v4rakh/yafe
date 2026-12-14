@@ -3,6 +3,7 @@ package engine
 import (
 	"archive/tar"
 	"archive/zip"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -18,6 +19,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestParseFlow_Tools_PathOnly(t *testing.T) {
@@ -915,6 +919,46 @@ steps:
 
 	if !strings.Contains(string(output), "downloaded tool") {
 		t.Errorf("expected output to contain 'downloaded tool', got %q", string(output))
+	}
+}
+
+func TestEngine_Run_WithTools_StepPath(t *testing.T) {
+	binaryContent := "#!/usr/bin/env bash\necho 'downloaded tool'"
+	h := sha256.Sum256([]byte(binaryContent))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(binaryContent))
+	}))
+	defer server.Close()
+
+	for name, tt := range map[string]struct {
+		stepEnv []string
+		env     string
+	}{
+		"own PATH of the step": {stepEnv: DefaultStepEnv, env: "\n    env:\n      - PATH=" + os.Getenv("PATH")},
+		"no PATH":              {stepEnv: []string{"HOME"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if tt.env == "" && !slices.ContainsFunc([]string{"/usr/bin/bash", "/bin/bash"}, func(p string) bool { return !isMissing(p) }) {
+				t.Skip("bash is not in the default PATH")
+			}
+			e := NewEngine()
+			e.StepEnv = tt.stepEnv
+			flow, err := e.LoadBytes(fmt.Appendf(nil, `
+runs-on: host
+tools:
+  - name: mytool
+    url: %s/mytool
+    sha256: %s
+steps:
+  - kind: shell
+    cmd: mytool%s
+`, server.URL, hex.EncodeToString(h[:]), tt.env))
+			require.NoError(t, err)
+
+			var out bytes.Buffer
+			require.NoError(t, e.Run(t.Context(), flow, WithLogWriter(&out)), out.String())
+			assert.Contains(t, out.String(), "downloaded tool")
+		})
 	}
 }
 

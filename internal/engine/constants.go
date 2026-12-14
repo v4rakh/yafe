@@ -29,6 +29,7 @@ const (
 const (
 	defaultShell   = "bash"
 	shellShebang   = "/usr/bin/env"
+	defaultPath    = "/usr/bin:/bin" // searched by env and the shells without PATH
 	toolFileMode   = 0700
 	scriptFileMode = 0700 // scripts contain resolved secrets
 	dirMode        = 0750
