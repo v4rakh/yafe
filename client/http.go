@@ -81,8 +81,11 @@ func NewHTTPClient(baseURL, apiKey string, opts ...Option) *Client {
 	return newClient(&http.Client{}, baseURL, apiKey, opts)
 }
 
+// newClient doesn't follow redirects. The API never redirects, and Go would send the API key header along to other
+// hosts.
 func newClient(httpClient *http.Client, baseURL, apiKey string, opts []Option) *Client {
 	httpClient.Timeout = defaultTimeout
+	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	c := &Client{httpClient: httpClient, baseURL: baseURL, apiKey: apiKey}
 	for _, opt := range opts {
 		opt(c)
