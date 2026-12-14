@@ -296,11 +296,12 @@ func (s *FileStore) readJob(status JobStatus, filename string) (*Job, error) {
 	return &job, nil
 }
 
+// Move updates the job file before renaming it to the new status. Readers so see the new status only with the new
+// fields, and a crash leaves the job in one place, at worst with the new fields under the old status.
 func (s *FileStore) Move(ctx context.Context, job *Job, from, to JobStatus) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// Write updated job to new location first
 	data, err := json.MarshalIndent(job, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshaling job: %w", err)
@@ -314,13 +315,11 @@ func (s *FileStore) Move(ctx context.Context, job *Job, from, to JobStatus) erro
 	fromPath := filepath.Join(s.baseDir, from.String(), filename)
 	toPath := filepath.Join(s.baseDir, to.String(), filename)
 
-	if err := atomicfile.Write(toPath, data); err != nil {
-		return fmt.Errorf("moving job to %s: %w", to, err)
+	if err := atomicfile.Write(fromPath, data); err != nil {
+		return fmt.Errorf("updating job in %s: %w", from, err)
 	}
-
-	// Remove from old location
-	if err := os.Remove(fromPath); err != nil && !os.IsNotExist(err) {
-		log.Warn().Err(err).Str("path", fromPath).Msg("Failed to remove old job file")
+	if err := os.Rename(fromPath, toPath); err != nil {
+		return fmt.Errorf("moving job to %s: %w", to, err)
 	}
 
 	return nil
