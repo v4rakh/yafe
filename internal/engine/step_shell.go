@@ -78,7 +78,7 @@ func (s *ShellStep) Execute(ctx context.Context, runID string, state *StateManag
 	// Sandboxed steps can only read their own state directory
 	var sandbox *sandboxRun
 	scriptDir := ""
-	if state != nil && state.sandbox != nil {
+	if state.sandbox != nil {
 		sandbox = state.sandbox
 		scriptDir = sandbox.tmpDir
 	}
@@ -127,15 +127,10 @@ func (s *ShellStep) Execute(ctx context.Context, runID string, state *StateManag
 	if sandbox != nil {
 		cmd.ExtraFiles = []*os.File{sandbox.dir} // sandboxDirFD
 	}
-	if state != nil {
-		cmd.Dir = state.BaseDir()
-		cmd.Stdout = state.LogWriter()
-		cmd.Stderr = state.LogWriter()
-	} else {
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-	}
-	if state != nil && state.processes != nil {
+	cmd.Dir = state.BaseDir()
+	cmd.Stdout = state.LogWriter()
+	cmd.Stderr = state.LogWriter()
+	if state.processes != nil {
 		// A new session is also a new process group, which everything started by the step joins
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 		defer func() {
@@ -148,14 +143,12 @@ func (s *ShellStep) Execute(ctx context.Context, runID string, state *StateManag
 	}
 	if sandbox != nil {
 		cmd.Env = slices.Concat(state.env, []string{"TMPDIR=" + sandbox.tmpDir}, s.Env)
-	} else if state != nil {
-		cmd.Env = slices.Concat(state.env, s.Env)
 	} else {
-		cmd.Env = slices.Clone(s.Env)
+		cmd.Env = slices.Concat(state.env, s.Env)
 	}
 
 	// Prepend tools directory to PATH
-	if state != nil && state.ToolManager() != nil {
+	if state.ToolManager() != nil {
 		toolsDir := state.ToolManager().ToolsDir()
 		i := slices.IndexFunc(cmd.Env, func(env string) bool { return strings.HasPrefix(env, "PATH=") })
 		if i < 0 {
@@ -166,13 +159,11 @@ func (s *ShellStep) Execute(ctx context.Context, runID string, state *StateManag
 	}
 
 	// Add job inputs as YAFE_INPUT_* environment variables
-	if state != nil {
-		for key, value := range state.Inputs() {
-			cmd.Env = append(cmd.Env, fmt.Sprintf("YAFE_INPUT_%s=%s", strings.ToUpper(key), value))
-		}
+	for key, value := range state.Inputs() {
+		cmd.Env = append(cmd.Env, fmt.Sprintf("YAFE_INPUT_%s=%s", strings.ToUpper(key), value))
 	}
 
-	if state != nil && s.Name != "" {
+	if s.Name != "" {
 		cmd.Env = append(cmd.Env,
 			fmt.Sprintf("%s=%s", EnvYafeState, state.BaseDir()),
 			fmt.Sprintf("%s=%s", EnvYafeOutput, state.OutputFile(s.Name)),
