@@ -89,17 +89,22 @@
     "valueRequired": "Value required"
   },
   "jobs": {
+    "cancelConfirm": "Cancel this job? A running job is stopped and marked as failed.",
+    "cancelJob": "Cancel job",
+    "canceled": "Job canceled: {{id}}",
     "details": "Job Details",
     "empty": "No jobs",
     "ended": "Ended",
     "enqueued": "Job enqueued: {{id}}",
     "exitCode": "Exit Code",
+    "failedToCancel": "Failed to cancel job: {{error}}",
     "failedToEnqueue": "Failed to enqueue job: {{error}}",
     "failedToFetchLogs": "Failed to fetch logs: {{error}}",
     "flow": "Flow",
     "help": "A job is one run of a flow. Jobs wait in the queue until the daemon runs them, and keep the output of each step.",
     "id": "ID",
     "jobs": "Jobs",
+    "keepJob": "Keep",
     "logs": "Logs",
     "logsAvailableAfterCompletion": "Logs will be available after the job completes",
     "logsNotFound": "Logs not found",
@@ -132,7 +137,7 @@
       },
       "jobs": {
         "read": "See jobs, their status and logs",
-        "write": "Run flows as jobs and remove queued jobs"
+        "write": "Run flows as jobs, cancel them and delete finished or queued jobs"
       },
       "keys": {
         "read": "See API keys",

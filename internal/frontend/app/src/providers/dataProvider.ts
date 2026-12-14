@@ -225,6 +225,11 @@ export async function disableSchedule(name: string): Promise<void> {
 	await fetcher(`${API_URL}/schedules/${name}/disable`, { method: 'POST' });
 }
 
+// A running job is only marked as failed once it has stopped
+export async function cancelJob(id: string): Promise<void> {
+	await fetcher(`${API_URL}/jobs/${id}/cancel`, { method: 'POST' });
+}
+
 // Helper function for flow rename
 export async function renameFlow(oldName: string, newName: string): Promise<void> {
 	await fetcher(`${API_URL}/flows/${oldName}/rename`, {

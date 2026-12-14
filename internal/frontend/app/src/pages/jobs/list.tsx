@@ -1,3 +1,4 @@
+import { CancelJobButton } from '../../components/CancelJobButton';
 import { FlowLink } from '../../components/FlowLink';
 import { PageTitle } from '../../components/PageTitle';
 import { RefreshButton } from '../../components/RefreshButton';
@@ -80,19 +81,32 @@ export function JobList() {
 				<Table.Column
 					title={t('common.actions')}
 					align="right"
-					render={(_, record: Job) => (
-						<Space>
-							<ShowButton hideText size="small" type="link" recordItemId={record.id} />
-							<DeleteButton
-								hideText
-								size="small"
-								type="link"
-								recordItemId={record.id}
-								onSuccess={() => tableQuery.refetch()}
-								danger
-							/>
-						</Space>
-					)}
+					render={(_, record: Job) => {
+						const status = inferJobStatus(record);
+						return (
+							<Space>
+								<ShowButton hideText size="small" type="link" recordItemId={record.id} />
+								{(status === 'pending' || status === 'running') && (
+									<CancelJobButton
+										hideText
+										size="small"
+										jobId={record.id}
+										onSuccess={() => tableQuery.refetch()}
+									/>
+								)}
+								{status !== 'running' && (
+									<DeleteButton
+										hideText
+										size="small"
+										type="link"
+										recordItemId={record.id}
+										onSuccess={() => tableQuery.refetch()}
+										danger
+									/>
+								)}
+							</Space>
+						);
+					}}
 				/>
 			</Table>
 		</List>

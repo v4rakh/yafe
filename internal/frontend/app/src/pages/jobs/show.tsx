@@ -1,3 +1,4 @@
+import { CancelJobButton } from '../../components/CancelJobButton';
 import { FlowLink } from '../../components/FlowLink';
 import { RefreshButton } from '../../components/RefreshButton';
 import { StatusTag } from '../../components/StatusTag';
@@ -111,7 +112,12 @@ export function JobShow() {
 						autoRefresh={autoRefresh}
 						onAutoRefreshChange={setAutoRefresh}
 					/>
-					<DeleteButton type="link" onSuccess={() => list('jobs')} />
+					{record && (record.status === 'pending' || record.status === 'running') && (
+						<CancelJobButton jobId={record.id} onSuccess={() => query.refetch()} />
+					)}
+					{record && record.status !== 'running' && (
+						<DeleteButton type="link" onSuccess={() => list('jobs')} />
+					)}
 				</Space>
 			)}>
 			<Title level={5}>{t('jobs.details')}</Title>
