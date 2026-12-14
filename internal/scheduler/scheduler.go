@@ -24,7 +24,6 @@ type Service interface {
 	Disable(ctx context.Context, name string) error
 	List(ctx context.Context) ([]*ScheduleWithNextRun, error)
 	Get(ctx context.Context, name string) (*ScheduleWithNextRun, error)
-	Exists(ctx context.Context, name string) bool
 	UpdateFlowReferences(ctx context.Context, oldName, newName string) error
 }
 
@@ -394,11 +393,6 @@ func parseSchedule(schedule *Schedule) (cron.Schedule, error) {
 func (s *Scheduler) validateExpression(schedule *Schedule) error {
 	_, err := parseSchedule(schedule)
 	return err
-}
-
-// Exists checks if a schedule exists.
-func (s *Scheduler) Exists(ctx context.Context, name string) bool {
-	return s.store.Exists(ctx, name)
 }
 
 // UpdateFlowReferences updates all schedules that reference oldName to use newName.

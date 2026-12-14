@@ -38,11 +38,6 @@ func NewFileStore(dir string) (*FileStore, error) {
 	return &FileStore{dir: dir}, nil
 }
 
-// Dir returns the schedules directory path.
-func (s *FileStore) Dir() string {
-	return s.dir
-}
-
 // path returns the full path to a schedule file.
 func (s *FileStore) path(name string) string {
 	return filepath.Join(s.dir, name+scheduleFileExtension)
