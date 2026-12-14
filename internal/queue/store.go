@@ -140,6 +140,10 @@ func (s *FileStore) tryClaimJob(ctx context.Context, filename string) (*Job, boo
 	now := time.Now().UTC()
 	job.StartedAt = &now
 	if err := s.Move(ctx, job, JobStatusPending, JobStatusRunning); err != nil {
+		// Canceled or deleted since it was read
+		if errors.Is(err, ErrJobNotFound) {
+			return nil, false, nil
+		}
 		return nil, false, err
 	}
 
