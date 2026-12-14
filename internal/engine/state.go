@@ -166,7 +166,8 @@ func (s *StateManager) PrepareStep(stepName string) error {
 	return nil
 }
 
-// CollectOutputs parses the output file and verifies declared outputs exist.
+// CollectOutputs parses the output file and verifies declared outputs exist. It doesn't log values, which can contain
+// secrets.
 func (s *StateManager) CollectOutputs(step Step) error {
 	stepName := step.GetName()
 	outputs := step.GetOutputs()
@@ -192,7 +193,7 @@ func (s *StateManager) CollectOutputs(step Step) error {
 				return fmt.Errorf("step %q did not produce variable output %q", stepName, output.Name)
 			}
 			s.outputs[stepName][output.Name] = value
-			log.Debug().Msgf("Collected variable output %s.%s = %s", stepName, output.Name, value)
+			log.Debug().Msgf("Collected variable output %s.%s", stepName, output.Name)
 
 		case OutputTypeFile:
 			fullPath := filepath.Join(s.baseDir, output.Path)
