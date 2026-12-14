@@ -14,7 +14,6 @@ import (
 // StateManager manages state directory and output collection for workflow steps.
 type StateManager struct {
 	baseDir     string
-	runID       string
 	outputs     map[string]map[string]string // step -> output -> value/path
 	inputs      map[string]string            // job inputs as YAFE_INPUT_* env vars
 	env         []string                     // variables steps get from yafe's environment
@@ -40,7 +39,6 @@ func NewStateManager(baseDir string, runID string) *StateManager {
 	}
 	return &StateManager{
 		baseDir: baseDir,
-		runID:   runID,
 		outputs: make(map[string]map[string]string),
 	}
 }
@@ -48,11 +46,6 @@ func NewStateManager(baseDir string, runID string) *StateManager {
 // BaseDir returns the absolute path to the state directory.
 func (s *StateManager) BaseDir() string {
 	return s.baseDir
-}
-
-// RunID returns the run identifier.
-func (s *StateManager) RunID() string {
-	return s.runID
 }
 
 // SetLogWriter sets the writer for step output logs.

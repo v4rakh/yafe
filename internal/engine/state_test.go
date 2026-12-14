@@ -14,14 +14,12 @@ func TestNewStateManager_DefaultDir(t *testing.T) {
 	sm := NewStateManager("", "test-run-123")
 
 	assert.Contains(t, sm.BaseDir(), "yafe-test-run-123")
-	assert.Equal(t, "test-run-123", sm.RunID())
 }
 
 func TestNewStateManager_CustomDir(t *testing.T) {
 	sm := NewStateManager("/custom/path", "test-run-123")
 
 	assert.Equal(t, "/custom/path", sm.BaseDir())
-	assert.Equal(t, "test-run-123", sm.RunID())
 }
 
 func TestStateManager_Initialize(t *testing.T) {

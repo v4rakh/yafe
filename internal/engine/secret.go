@@ -121,21 +121,6 @@ func (m *SecretManager) Get(name string) (string, bool) {
 	return value, ok
 }
 
-// Has checks if a secret exists.
-func (m *SecretManager) Has(name string) bool {
-	_, ok := m.secrets[name]
-	return ok
-}
-
-// Names returns all secret names.
-func (m *SecretManager) Names() []string {
-	names := make([]string, 0, len(m.secrets))
-	for name := range m.secrets {
-		names = append(names, name)
-	}
-	return names
-}
-
 // Mask replaces all secret values in the input string with the mask. It replaces the longest first, so a secret
 // containing another one is masked as a whole.
 func (m *SecretManager) Mask(input string) string {

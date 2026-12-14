@@ -13,7 +13,7 @@ func TestNewSecretManager(t *testing.T) {
 	sm := NewSecretManager()
 
 	assert.NotNil(t, sm)
-	assert.Empty(t, sm.Names())
+	assert.Empty(t, sm.secrets)
 }
 
 func TestSecretManager_Load_FromEnv(t *testing.T) {
@@ -118,25 +118,6 @@ func TestSecretManager_Get_NotFound(t *testing.T) {
 	assert.False(t, ok)
 }
 
-func TestSecretManager_Has(t *testing.T) {
-	sm := NewSecretManager()
-	sm.Set("existing", "value")
-
-	assert.True(t, sm.Has("existing"))
-	assert.False(t, sm.Has("nonexistent"))
-}
-
-func TestSecretManager_Names(t *testing.T) {
-	sm := NewSecretManager()
-	sm.Set("secret1", "value1")
-	sm.Set("secret2", "value2")
-
-	names := sm.Names()
-	assert.Len(t, names, 2)
-	assert.Contains(t, names, "secret1")
-	assert.Contains(t, names, "secret2")
-}
-
 func TestSecretManager_Mask(t *testing.T) {
 	sm := NewSecretManager()
 	sm.Set("api_key", "sk-12345")
@@ -179,10 +160,10 @@ func TestSecretManager_Clone(t *testing.T) {
 	clone.Set("new", "new_value")
 
 	// Original should not have the new secret
-	assert.False(t, sm.Has("new"))
+	assert.NotContains(t, sm.secrets, "new")
 	// Clone should have both
-	assert.True(t, clone.Has("original"))
-	assert.True(t, clone.Has("new"))
+	assert.Contains(t, clone.secrets, "original")
+	assert.Contains(t, clone.secrets, "new")
 }
 
 func TestSecretManager_Clone_Override(t *testing.T) {
@@ -207,5 +188,5 @@ func TestSecretManager_Clear(t *testing.T) {
 
 	sm.Clear()
 
-	assert.False(t, sm.Has("secret"))
+	assert.Empty(t, sm.secrets)
 }
