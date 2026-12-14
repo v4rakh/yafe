@@ -245,7 +245,7 @@ func TestToolManager_ResolvePathTool(t *testing.T) {
 	}
 
 	// bash should exist on most systems
-	err := tm.Resolve([]ToolDeclaration{{Name: "bash"}})
+	err := tm.Resolve(t.Context(), []ToolDeclaration{{Name: "bash"}})
 	if err != nil {
 		t.Fatalf("unexpected error resolving bash: %v", err)
 	}
@@ -258,7 +258,7 @@ func TestToolManager_ResolvePathTool_NotFound(t *testing.T) {
 		t.Fatalf("failed to initialize: %v", err)
 	}
 
-	err := tm.Resolve([]ToolDeclaration{{Name: "nonexistent-tool-xyz-123"}})
+	err := tm.Resolve(t.Context(), []ToolDeclaration{{Name: "nonexistent-tool-xyz-123"}})
 	if err == nil {
 		t.Fatal("expected error for nonexistent tool")
 	}
@@ -278,7 +278,7 @@ func TestToolManager_DownloadBinary(t *testing.T) {
 		t.Fatalf("failed to initialize: %v", err)
 	}
 
-	err := tm.Resolve([]ToolDeclaration{
+	err := tm.Resolve(t.Context(), []ToolDeclaration{
 		{Name: "mytool", URL: server.URL + "/mytool", Retries: 1},
 	})
 	if err != nil {
@@ -319,7 +319,7 @@ func TestToolManager_DownloadBinary_WithChecksum(t *testing.T) {
 		t.Fatalf("failed to initialize: %v", err)
 	}
 
-	err := tm.Resolve([]ToolDeclaration{
+	err := tm.Resolve(t.Context(), []ToolDeclaration{
 		{Name: "mytool", URL: server.URL + "/mytool", SHA256: checksum, Retries: 1},
 	})
 	if err != nil {
@@ -339,7 +339,7 @@ func TestToolManager_DownloadBinary_ChecksumMismatch(t *testing.T) {
 		t.Fatalf("failed to initialize: %v", err)
 	}
 
-	err := tm.Resolve([]ToolDeclaration{
+	err := tm.Resolve(t.Context(), []ToolDeclaration{
 		{Name: "mytool", URL: server.URL + "/mytool", SHA256: "wrong-checksum", Retries: 1},
 	})
 	if err == nil {
@@ -364,12 +364,12 @@ func TestToolManager_DownloadBinary_Cached(t *testing.T) {
 	decl := ToolDeclaration{Name: "mytool", URL: server.URL + "/mytool", Retries: 1}
 
 	// First resolve
-	if err := tm.Resolve([]ToolDeclaration{decl}); err != nil {
+	if err := tm.Resolve(t.Context(), []ToolDeclaration{decl}); err != nil {
 		t.Fatalf("first resolve failed: %v", err)
 	}
 
 	// Second resolve should use cache
-	if err := tm.Resolve([]ToolDeclaration{decl}); err != nil {
+	if err := tm.Resolve(t.Context(), []ToolDeclaration{decl}); err != nil {
 		t.Fatalf("second resolve failed: %v", err)
 	}
 
@@ -394,13 +394,13 @@ func TestToolManager_DownloadBinary_CacheInvalidation(t *testing.T) {
 
 	// First resolve
 	decl1 := ToolDeclaration{Name: "mytool", URL: server.URL + "/v1/mytool", Retries: 1}
-	if err := tm.Resolve([]ToolDeclaration{decl1}); err != nil {
+	if err := tm.Resolve(t.Context(), []ToolDeclaration{decl1}); err != nil {
 		t.Fatalf("first resolve failed: %v", err)
 	}
 
 	// Second resolve with different URL should redownload
 	decl2 := ToolDeclaration{Name: "mytool", URL: server.URL + "/v2/mytool", Retries: 1}
-	if err := tm.Resolve([]ToolDeclaration{decl2}); err != nil {
+	if err := tm.Resolve(t.Context(), []ToolDeclaration{decl2}); err != nil {
 		t.Fatalf("second resolve failed: %v", err)
 	}
 
@@ -427,7 +427,7 @@ func TestToolManager_DownloadWithRetries(t *testing.T) {
 		t.Fatalf("failed to initialize: %v", err)
 	}
 
-	err := tm.Resolve([]ToolDeclaration{
+	err := tm.Resolve(t.Context(), []ToolDeclaration{
 		{Name: "mytool", URL: server.URL + "/mytool", Retries: 3},
 	})
 	if err != nil {
@@ -486,7 +486,7 @@ func TestToolManager_ExtractTarGz(t *testing.T) {
 		t.Fatalf("failed to initialize: %v", err)
 	}
 
-	err = tm.Resolve([]ToolDeclaration{
+	err = tm.Resolve(t.Context(), []ToolDeclaration{
 		{
 			Name:    "mytool",
 			URL:     server.URL + "/test.tar.gz",
@@ -558,7 +558,7 @@ func TestToolManager_ExtractZip(t *testing.T) {
 		t.Fatalf("failed to initialize: %v", err)
 	}
 
-	err = tm.Resolve([]ToolDeclaration{
+	err = tm.Resolve(t.Context(), []ToolDeclaration{
 		{
 			Name:    "mytool",
 			URL:     server.URL + "/test.zip",
@@ -618,7 +618,7 @@ func TestToolManager_ExtractArchive_BinaryNotFound(t *testing.T) {
 		t.Fatalf("failed to initialize: %v", err)
 	}
 
-	err = tm.Resolve([]ToolDeclaration{
+	err = tm.Resolve(t.Context(), []ToolDeclaration{
 		{
 			Name:    "mytool",
 			URL:     server.URL + "/test.tar.gz",

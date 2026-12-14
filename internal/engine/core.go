@@ -177,7 +177,7 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 		if err := toolManager.Initialize(); err != nil {
 			return fmt.Errorf("initializing tools: %w", err)
 		}
-		if err := toolManager.Resolve(flow.Tools); err != nil {
+		if err := toolManager.Resolve(ctx, flow.Tools); err != nil {
 			return fmt.Errorf("resolving tools: %w", err)
 		}
 		state.SetToolManager(toolManager)

@@ -62,14 +62,14 @@ func (m *ToolManager) ToolsDir() string {
 }
 
 // Resolve resolves all tool declarations.
-func (m *ToolManager) Resolve(declarations []ToolDeclaration) error {
+func (m *ToolManager) Resolve(ctx context.Context, declarations []ToolDeclaration) error {
 	for _, decl := range declarations {
 		if decl.URL == "" {
 			if err := m.resolvePathTool(decl); err != nil {
 				return err
 			}
 		} else {
-			if err := m.resolveDownloadedTool(decl); err != nil {
+			if err := m.resolveDownloadedTool(ctx, decl); err != nil {
 				return err
 			}
 		}
@@ -88,7 +88,7 @@ func (m *ToolManager) resolvePathTool(decl ToolDeclaration) error {
 }
 
 // resolveDownloadedTool downloads or uses cached tool.
-func (m *ToolManager) resolveDownloadedTool(decl ToolDeclaration) error {
+func (m *ToolManager) resolveDownloadedTool(ctx context.Context, decl ToolDeclaration) error {
 	toolPath := filepath.Join(m.toolsDir, decl.Name)
 
 	needsDownload, err := m.needsDownload(decl)
@@ -118,7 +118,7 @@ func (m *ToolManager) resolveDownloadedTool(decl ToolDeclaration) error {
 		tmpFile.Close()          //nolint:errcheck,gosec
 		defer os.Remove(tmpPath) //nolint:errcheck
 
-		if err := m.download(decl.URL, tmpPath, retries); err != nil {
+		if err := m.download(ctx, decl.URL, tmpPath, retries); err != nil {
 			return err
 		}
 
@@ -133,7 +133,7 @@ func (m *ToolManager) resolveDownloadedTool(decl ToolDeclaration) error {
 		}
 	} else {
 		// Direct binary download
-		if err := m.download(decl.URL, toolPath, retries); err != nil {
+		if err := m.download(ctx, decl.URL, toolPath, retries); err != nil {
 			return err
 		}
 
@@ -185,7 +185,7 @@ func (m *ToolManager) needsDownload(decl ToolDeclaration) (bool, error) {
 }
 
 // download fetches URL to destination with retry support.
-func (m *ToolManager) download(url, dest string, retries int) error {
+func (m *ToolManager) download(ctx context.Context, url, dest string, retries int) error {
 	var lastErr error
 
 	for attempt := 1; attempt <= retries; attempt++ {
@@ -193,21 +193,24 @@ func (m *ToolManager) download(url, dest string, retries int) error {
 			log.Debug().Msgf("Download retry %d/%d for %s", attempt, retries, url)
 		}
 
-		err := m.doDownload(url, dest)
+		err := m.doDownload(ctx, url, dest)
 		if err == nil {
 			return nil
 		}
 
 		lastErr = err
 		log.Debug().Msgf("Download attempt %d failed: %v", attempt, err)
+		if ctx.Err() != nil {
+			break
+		}
 	}
 
 	return fmt.Errorf("%w: %s: %w", ErrToolDownload, url, lastErr)
 }
 
 // doDownload performs a single download attempt.
-func (m *ToolManager) doDownload(url, dest string) error {
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil) //nolint:gosec
+func (m *ToolManager) doDownload(ctx context.Context, url, dest string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil) //nolint:gosec
 	if err != nil {
 		return err
 	}
