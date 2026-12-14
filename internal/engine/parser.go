@@ -1,10 +1,13 @@
 package engine
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -42,10 +45,13 @@ type rawStep struct {
 	Timeout time.Duration       `yaml:"timeout"`
 }
 
-// ParseFlow parses YAML data into a Flow struct.
+// ParseFlow parses YAML data into a Flow struct. It rejects unknown fields, mostly typos, which would silently skip
+// what they configure, such as a checksum.
 func ParseFlow(data []byte) (*Flow, error) {
 	var raw rawFlow
-	if err := yaml.Unmarshal(data, &raw); err != nil {
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&raw); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("invalid yaml contents: %w", err)
 	}
 
@@ -124,6 +130,9 @@ func convertRawStep(index int, raw *rawStep) (Step, error) {
 
 	switch StepKind(raw.Kind) {
 	case StepKindShell:
+		if strings.TrimSpace(raw.Cmd) == "" {
+			return nil, fmt.Errorf("step %d: missing cmd field", index)
+		}
 		step := &ShellStep{
 			Name:    raw.Name,
 			Cmd:     raw.Cmd,

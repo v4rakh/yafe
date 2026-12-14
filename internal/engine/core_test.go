@@ -129,6 +129,19 @@ steps:
 	assert.Nil(t, flow)
 }
 
+func TestEngine_LoadBytes_RejectsTyposAndMissingCmd(t *testing.T) {
+	for name, yamlData := range map[string]string{
+		"unknown tool field": "runs-on: host\ntools:\n  - name: jq\n    url: https://example.com/jq\n    sha-256: abc\nsteps:\n  - kind: shell\n    cmd: jq\n",
+		"unknown step field": "runs-on: host\nsteps:\n  - kind: shell\n    command: make deploy\n",
+		"missing cmd":        "runs-on: host\nsteps:\n  - kind: shell\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := NewEngine().LoadBytes([]byte(yamlData))
+			assert.Error(t, err)
+		})
+	}
+}
+
 func TestEngine_LoadBytes_InvalidUnknownKind(t *testing.T) {
 	yamlData := []byte(`
 runs-on: host

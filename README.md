@@ -550,7 +550,8 @@ See [OpenAPI specification](_doc/openapi.yaml) for the full API specification.
 
 ## YAML Schema Reference
 
-This outlines the full specification of a flow and which keywords you can use in your YAML file.
+This outlines the full specification of a flow and which keywords you can use in your YAML file. Flows with other
+keywords are rejected, so a typo doesn't silently turn off what it was meant to configure.
 
 Additional examples are provided below or inside the `_doc/` folder.
 
