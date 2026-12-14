@@ -34,8 +34,10 @@ type Scheduler struct {
 	queue    queue.Queue
 	registry registry.FlowRegistry
 	cron     *cron.Cron
-	mu       sync.RWMutex
-	entries  map[string]cron.EntryID // schedule name -> cron entry
+	// writes serializes changes to schedules, also by firing ones, which would otherwise overwrite each other
+	writes  sync.Mutex
+	mu      sync.RWMutex
+	entries map[string]cron.EntryID // schedule name -> cron entry
 }
 
 // New creates a new scheduler.
@@ -82,6 +84,9 @@ func (s *Scheduler) Stop() {
 
 // Create adds a new schedule.
 func (s *Scheduler) Create(ctx context.Context, schedule *Schedule) error {
+	s.writes.Lock()
+	defer s.writes.Unlock()
+
 	if err := ValidateScheduleName(schedule.Name); err != nil {
 		return err
 	}
@@ -123,6 +128,9 @@ func (s *Scheduler) Create(ctx context.Context, schedule *Schedule) error {
 
 // Update modifies an existing schedule.
 func (s *Scheduler) Update(ctx context.Context, schedule *Schedule) error {
+	s.writes.Lock()
+	defer s.writes.Unlock()
+
 	if err := ValidateScheduleName(schedule.Name); err != nil {
 		return err
 	}
@@ -145,13 +153,11 @@ func (s *Scheduler) Update(ctx context.Context, schedule *Schedule) error {
 	schedule.CreatedAt = existing.CreatedAt
 	schedule.LastRunAt = existing.LastRunAt
 
-	// Stop old entry if running
-	s.removeEntry(schedule.Name)
-
 	if err := s.store.Save(ctx, schedule); err != nil {
 		return err
 	}
 
+	s.removeEntry(schedule.Name)
 	if schedule.Enabled {
 		if err := s.addEntry(schedule); err != nil {
 			return err
@@ -167,15 +173,17 @@ func (s *Scheduler) Update(ctx context.Context, schedule *Schedule) error {
 
 // Delete removes a schedule.
 func (s *Scheduler) Delete(ctx context.Context, name string) error {
+	s.writes.Lock()
+	defer s.writes.Unlock()
+
 	if err := ValidateScheduleName(name); err != nil {
 		return err
 	}
 
-	s.removeEntry(name)
-
 	if err := s.store.Delete(ctx, name); err != nil {
 		return err
 	}
+	s.removeEntry(name)
 
 	log.Info().Str("schedule", name).Msg("Schedule deleted")
 	return nil
@@ -183,6 +191,9 @@ func (s *Scheduler) Delete(ctx context.Context, name string) error {
 
 // Enable starts a disabled schedule.
 func (s *Scheduler) Enable(ctx context.Context, name string) error {
+	s.writes.Lock()
+	defer s.writes.Unlock()
+
 	schedule, err := s.store.Get(ctx, name)
 	if err != nil {
 		return err
@@ -207,6 +218,9 @@ func (s *Scheduler) Enable(ctx context.Context, name string) error {
 
 // Disable stops an enabled schedule.
 func (s *Scheduler) Disable(ctx context.Context, name string) error {
+	s.writes.Lock()
+	defer s.writes.Unlock()
+
 	schedule, err := s.store.Get(ctx, name)
 	if err != nil {
 		return err
@@ -216,12 +230,11 @@ func (s *Scheduler) Disable(ctx context.Context, name string) error {
 		return nil // Already disabled
 	}
 
-	s.removeEntry(name)
-
 	schedule.Enabled = false
 	if err := s.store.Save(ctx, schedule); err != nil {
 		return err
 	}
+	s.removeEntry(name)
 
 	log.Info().Str("schedule", name).Msg("Schedule disabled")
 	return nil
@@ -282,6 +295,9 @@ func (s *Scheduler) addEntry(schedule *Schedule) error {
 	}
 
 	s.mu.Lock()
+	if old, ok := s.entries[schedule.Name]; ok {
+		s.cron.Remove(old)
+	}
 	s.entries[schedule.Name] = entryID
 	s.mu.Unlock()
 
@@ -299,10 +315,12 @@ func (s *Scheduler) removeEntry(name string) {
 	}
 }
 
-// scheduleJob is called by cron to enqueue a job.
+// scheduleJob is called by cron to enqueue a job. It skips schedules disabled while it waited for the lock.
 func (s *Scheduler) scheduleJob(schedule *Schedule) {
 	// cron runs this outside any request
 	ctx := context.Background()
+	s.writes.Lock()
+	defer s.writes.Unlock()
 
 	// Reload schedule to get latest inputs
 	current, err := s.store.Get(ctx, schedule.Name)
@@ -311,6 +329,9 @@ func (s *Scheduler) scheduleJob(schedule *Schedule) {
 			Err(err).
 			Str("schedule", schedule.Name).
 			Msg("Failed to load schedule for job")
+		return
+	}
+	if !current.Enabled {
 		return
 	}
 
@@ -374,6 +395,9 @@ func (s *Scheduler) Exists(ctx context.Context, name string) bool {
 // UpdateFlowReferences updates all schedules that reference oldName to use newName.
 // Uses best-effort approach: logs errors but continues processing.
 func (s *Scheduler) UpdateFlowReferences(ctx context.Context, oldName, newName string) error {
+	s.writes.Lock()
+	defer s.writes.Unlock()
+
 	schedules, err := s.store.List(ctx)
 	if err != nil {
 		return fmt.Errorf("listing schedules: %w", err)

@@ -466,6 +466,39 @@ func TestScheduler_EnableDisable(t *testing.T) {
 	})
 }
 
+func TestScheduler_ConcurrentEnableKeepsOneEntry(t *testing.T) {
+	sched, _, _ := setupTestScheduler(t)
+	require.NoError(t, sched.Start(t.Context()))
+	defer sched.Stop()
+	require.NoError(t, sched.Create(t.Context(), &Schedule{Name: "twice", Flow: "test-flow", Type: ScheduleTypeInterval, Expression: "1h"}))
+
+	var wg sync.WaitGroup
+	for range 10 {
+		wg.Go(func() { assert.NoError(t, sched.Enable(t.Context(), "twice")) })
+	}
+	wg.Wait()
+	require.NoError(t, sched.Disable(t.Context(), "twice"))
+
+	assert.Empty(t, sched.cron.Entries())
+}
+
+// TestScheduler_FiringSkipsChangedSchedules covers runs which fired before their schedule was disabled or deleted,
+// and then waited for the lock.
+func TestScheduler_FiringSkipsChangedSchedules(t *testing.T) {
+	sched, store, _ := setupTestScheduler(t)
+	schedule := &Schedule{Name: "fired", Flow: "test-flow", Type: ScheduleTypeInterval, Expression: "1h"}
+	require.NoError(t, sched.Create(t.Context(), schedule))
+
+	sched.scheduleJob(schedule)
+	jobs, err := sched.queue.ListJobs(t.Context(), queue.JobStatusPending)
+	require.NoError(t, err)
+	assert.Empty(t, jobs)
+
+	require.NoError(t, sched.Delete(t.Context(), "fired"))
+	sched.scheduleJob(schedule)
+	assert.False(t, store.Exists(t.Context(), "fired"))
+}
+
 func TestScheduler_List(t *testing.T) {
 	sched, _, _ := setupTestScheduler(t)
 
