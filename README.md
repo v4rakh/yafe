@@ -575,7 +575,7 @@ Additional examples are provided below or inside the `_doc/` folder.
 | `url`     | `string`  | No       | -       | Download URL of the binary or of an archive (`.tar.gz`, `.tgz`, `.tar.bz2`, `.tar`, `.zip`) |
 | `path`    | `string`  | No*      | -       | Path of the binary inside the archive. *Required for archives, not allowed otherwise        |
 | `sha256`  | `string`  | No       | -       | Expected SHA-256 of the download, in lowercase hex                                          |
-| `retries` | `integer` | No       | `1`     | Download attempts                                                                           |
+| `retries` | `integer` | No       | `1`     | Download attempts, 1s more apart each time                                                  |
 
 Downloaded tools are added to the `PATH` of every step. Each run downloads them into its `state-dir`, unless the
 cache below has them. Many projects publish checksums with their releases, otherwise

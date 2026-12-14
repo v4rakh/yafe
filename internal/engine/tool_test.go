@@ -564,11 +564,15 @@ func TestToolManager_DownloadWithRetries(t *testing.T) {
 		t.Fatalf("failed to initialize: %v", err)
 	}
 
+	start := time.Now()
 	err := tm.Resolve(t.Context(), []ToolDeclaration{
 		{Name: "mytool", URL: server.URL + "/mytool", Retries: 3},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed < 3*time.Second {
+		t.Errorf("expected 1s and 2s between the attempts, took %s", elapsed)
 	}
 
 	if callCount != 3 {

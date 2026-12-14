@@ -247,13 +247,19 @@ func copyFile(src, dst string) error {
 	return out.Close()
 }
 
-// download fetches URL to destination with retry support.
+// download fetches URL to destination with retry support. It waits longer before each retry, so a server which fails
+// briefly doesn't use up all attempts.
 func (m *ToolManager) download(ctx context.Context, url, dest string, retries int) error {
 	var lastErr error
 
 	for attempt := 1; attempt <= retries; attempt++ {
 		if attempt > 1 {
 			log.Debug().Msgf("Download retry %d/%d for %s", attempt, retries, url)
+			select {
+			case <-ctx.Done():
+				return fmt.Errorf("%w: %s: %w", ErrToolDownload, url, lastErr)
+			case <-time.After(time.Duration(attempt-1) * time.Second):
+			}
 		}
 
 		attemptCtx, cancel := ctx, context.CancelFunc(func() {})
