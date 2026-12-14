@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strings"
 	"time"
 )
 
@@ -38,7 +37,6 @@ type ScheduleWithNextRun struct {
 
 // ValidateScheduleName checks if a schedule name is valid.
 func ValidateScheduleName(name string) error {
-	name = strings.TrimSpace(name)
 	if name == "" {
 		return fmt.Errorf("%w: empty schedule name", ErrInvalidScheduleName)
 	}

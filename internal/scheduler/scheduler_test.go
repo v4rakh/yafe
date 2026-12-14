@@ -51,6 +51,7 @@ func TestValidateScheduleName(t *testing.T) {
 		{"valid mixed", "My-Schedule_123", false},
 		{"empty", "", true},
 		{"with space", "my schedule", true},
+		{"leading space", " my-schedule", true},
 		{"with dot", "my.schedule", true},
 		{"with slash", "my/schedule", true},
 	}

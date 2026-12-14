@@ -3,7 +3,6 @@ package scheduler
 import (
 	"context"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
@@ -367,7 +366,6 @@ func (s *Scheduler) validateExpression(schedule *Schedule) error {
 
 // Exists checks if a schedule exists.
 func (s *Scheduler) Exists(ctx context.Context, name string) bool {
-	name = strings.TrimSpace(name)
 	return s.store.Exists(ctx, name)
 }
 

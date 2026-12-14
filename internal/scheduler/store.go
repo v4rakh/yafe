@@ -98,7 +98,6 @@ func (s *FileStore) List(ctx context.Context) ([]*Schedule, error) {
 
 // Get retrieves a schedule by name.
 func (s *FileStore) Get(ctx context.Context, name string) (*Schedule, error) {
-	name = strings.TrimSpace(name)
 	if err := ValidateScheduleName(name); err != nil {
 		return nil, err
 	}
@@ -111,8 +110,7 @@ func (s *FileStore) Get(ctx context.Context, name string) (*Schedule, error) {
 
 // Save creates or updates a schedule.
 func (s *FileStore) Save(ctx context.Context, schedule *Schedule) error {
-	name := strings.TrimSpace(schedule.Name)
-	if err := ValidateScheduleName(name); err != nil {
+	if err := ValidateScheduleName(schedule.Name); err != nil {
 		return err
 	}
 
@@ -124,7 +122,6 @@ func (s *FileStore) Save(ctx context.Context, schedule *Schedule) error {
 
 // Delete removes a schedule.
 func (s *FileStore) Delete(ctx context.Context, name string) error {
-	name = strings.TrimSpace(name)
 	if err := ValidateScheduleName(name); err != nil {
 		return err
 	}
