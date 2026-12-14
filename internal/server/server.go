@@ -308,6 +308,8 @@ func spaFileServer(fsys fs.FS) http.Handler {
 	})
 }
 
+// Run serves until ctx is done. Only the owner may connect to the Unix socket whatever the umask, as the socket may
+// skip auth.
 func (s *Server) Run(ctx context.Context) error {
 	var unixServer *http.Server
 	var unixListener net.Listener
@@ -338,6 +340,9 @@ func (s *Server) Run(ctx context.Context) error {
 			return err
 		}
 		defer os.Remove(s.config.SocketPath) //nolint:errcheck
+		if err := os.Chmod(s.config.SocketPath, 0600); err != nil {
+			return err
+		}
 
 		log.Info().Str("socket", s.config.SocketPath).Msg("Listening on Unix socket")
 		unixServer = &http.Server{Handler: s.socketHandler} //nolint:gosec
