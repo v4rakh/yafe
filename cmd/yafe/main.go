@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	golog "log"
 	"os"
@@ -1755,6 +1756,8 @@ var authCmd = &cli.Command{
 	},
 }
 
+// authHashCmd prints the hash of an API key. It prompts on stderr, so scripts capture only the hash, and also takes
+// piped input without a final newline.
 var authHashCmd = &cli.Command{
 	Name:  "hash",
 	Usage: "generate bcrypt hash for an API key",
@@ -1769,14 +1772,14 @@ var authHashCmd = &cli.Command{
 
 		if key == "" {
 			// Interactive prompt
-			fmt.Print("Enter API key: ")
+			fmt.Fprint(os.Stderr, "Enter API key: ")
 			keyBytes, err := term.ReadPassword(syscall.Stdin)
-			fmt.Println()
+			fmt.Fprintln(os.Stderr)
 			if err != nil {
 				// Fallback for non-terminal
 				reader := bufio.NewReader(os.Stdin)
 				line, err := reader.ReadString('\n')
-				if err != nil {
+				if err != nil && (!errors.Is(err, io.EOF) || line == "") {
 					return cli.Exit(fmt.Errorf("failed to read key: %w", err), 1)
 				}
 				key = strings.TrimSpace(line)
