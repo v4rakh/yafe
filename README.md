@@ -180,7 +180,8 @@ yafe jobs list --raw    # JSON output (default is human-readable table)
 ### Job Inputs
 
 When enqueueing a job, inputs are passed via `-i key=value` flags (CLI) or the `inputs` field (REST API). Inside flows,
-these are available as `YAFE_INPUT_<KEY>` environment variables (uppercase):
+these are available as `YAFE_INPUT_<KEY>` environment variables (uppercase). Keys contain only letters, digits and
+underscores, and don't start with a digit:
 
 ```shell
 yafe jobs enqueue deploy -i environment=prod -i version=1.2.3

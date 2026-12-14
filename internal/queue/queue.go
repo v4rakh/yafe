@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -15,12 +17,32 @@ import (
 )
 
 var (
-	ErrJobNotFound = errors.New("job not found")
-	ErrJobRunning  = errors.New("job is running")
-	ErrJobFinished = errors.New("job already finished")
+	ErrJobNotFound  = errors.New("job not found")
+	ErrInvalidInput = errors.New("invalid input")
+	ErrJobRunning   = errors.New("job is running")
+	ErrJobFinished  = errors.New("job already finished")
 	// ErrJobCanceled is the cause of a running job's context when it is canceled.
 	ErrJobCanceled = errors.New("job canceled")
 )
+
+// inputKeyPattern matches keys which can be part of an environment variable name.
+var inputKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// ValidateInputs checks that every input key becomes a YAFE_INPUT_* variable of its own.
+func ValidateInputs(inputs map[string]string) error {
+	seen := make(map[string]string, len(inputs))
+	for key := range inputs {
+		if !inputKeyPattern.MatchString(key) {
+			return fmt.Errorf("%w: key %q must contain only letters, digits and underscores", ErrInvalidInput, key)
+		}
+		upper := strings.ToUpper(key)
+		if other, ok := seen[upper]; ok {
+			return fmt.Errorf("%w: keys %q and %q are the same variable", ErrInvalidInput, other, key)
+		}
+		seen[upper] = key
+	}
+	return nil
+}
 
 // msgCanceled is stored on canceled jobs.
 const msgCanceled = "canceled"
@@ -88,6 +110,9 @@ func New(store JobStore, reg registry.FlowRegistry, cleanup CleanupConfig) *JobQ
 
 func (q *JobQueue) Enqueue(ctx context.Context, flowName string, inputs map[string]string) (*Job, error) {
 	if err := registry.ValidateFlowName(flowName); err != nil {
+		return nil, err
+	}
+	if err := ValidateInputs(inputs); err != nil {
 		return nil, err
 	}
 

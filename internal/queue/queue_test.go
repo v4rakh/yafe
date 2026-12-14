@@ -126,6 +126,18 @@ func TestFileQueue_Enqueue(t *testing.T) {
 	})
 }
 
+func TestValidateInputs(t *testing.T) {
+	assert.NoError(t, ValidateInputs(map[string]string{"version": "1", "_x2": "y"}))
+	for _, inputs := range []map[string]string{
+		{"a=b": "c"},
+		{"1st": "x"},
+		{"my-key": "x"},
+		{"env": "a", "ENV": "b"},
+	} {
+		assert.ErrorIs(t, ValidateInputs(inputs), ErrInvalidInput, inputs)
+	}
+}
+
 func TestFileQueue_Dequeue(t *testing.T) {
 	t.Run("returns nil when queue is empty", func(t *testing.T) {
 		q, _ := setupTestQueue(t)

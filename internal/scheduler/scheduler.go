@@ -96,6 +96,9 @@ func (s *Scheduler) Create(ctx context.Context, schedule *Schedule) error {
 	if err := s.validateExpression(schedule); err != nil {
 		return err
 	}
+	if err := queue.ValidateInputs(schedule.Inputs); err != nil {
+		return err
+	}
 	if !s.registry.Exists(ctx, schedule.Flow) {
 		return fmt.Errorf("%w: %s", ErrFlowNotFound, schedule.Flow)
 	}
@@ -138,6 +141,9 @@ func (s *Scheduler) Update(ctx context.Context, schedule *Schedule) error {
 		return err
 	}
 	if err := s.validateExpression(schedule); err != nil {
+		return err
+	}
+	if err := queue.ValidateInputs(schedule.Inputs); err != nil {
 		return err
 	}
 	if !s.registry.Exists(ctx, schedule.Flow) {

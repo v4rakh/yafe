@@ -431,7 +431,7 @@ func (s *Server) handleEnqueue(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, http.StatusNotFound, err.Error())
 			return
 		}
-		if errors.Is(err, registry.ErrInvalidFlowName) {
+		if errors.Is(err, registry.ErrInvalidFlowName) || errors.Is(err, queue.ErrInvalidInput) {
 			s.writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -967,7 +967,7 @@ func (s *Server) handleCreateSchedule(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		if errors.Is(err, scheduler.ErrInvalidExpression) {
+		if errors.Is(err, scheduler.ErrInvalidExpression) || errors.Is(err, queue.ErrInvalidInput) {
 			s.writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -1035,7 +1035,7 @@ func (s *Server) handleUpdateSchedule(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		if errors.Is(err, scheduler.ErrInvalidExpression) {
+		if errors.Is(err, scheduler.ErrInvalidExpression) || errors.Is(err, queue.ErrInvalidInput) {
 			s.writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
