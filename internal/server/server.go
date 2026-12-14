@@ -32,6 +32,7 @@ const (
 
 	shutdownTimeout   = 30 * time.Second
 	readHeaderTimeout = 60 * time.Second
+	idleTimeout       = 2 * time.Minute // closes keep-alive connections nobody uses
 	contentTypeJSON   = "application/json"
 
 	// defaultCspValue is the CSP directive string applied when CspEnabled is true
@@ -358,7 +359,7 @@ func (s *Server) Run(ctx context.Context) error {
 			}
 			return err
 		}
-		httpServer = &http.Server{Handler: s.httpHandler, ReadHeaderTimeout: readHeaderTimeout}
+		httpServer = &http.Server{Handler: s.httpHandler, ReadHeaderTimeout: readHeaderTimeout, IdleTimeout: idleTimeout}
 		log.Info().Str("addr", s.config.HTTPAddr).Msg("Listening on HTTP")
 
 		go func() {
