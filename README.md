@@ -65,6 +65,7 @@ yafe serve
 The daemon listens on HTTP (`127.0.0.1:8080`) by default. The Unix socket (`$XDG_RUNTIME_DIR/yafe/yafe.sock`) is off
 unless `YAFE_SOCKET_ENABLED` is set, because without `YAFE_AUTH_SOCKET` any process of the same user, steps included,
 can use the full API through it. Clients use the socket if it exists, and `http://127.0.0.1:8080` otherwise.
+Only one daemon can use a queue directory, a second one exits.
 
 **Available configuration for daemon mode:**.
 

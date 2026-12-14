@@ -808,6 +808,11 @@ var serveCmd = &cli.Command{
 		if err != nil {
 			return cli.Exit(fmt.Errorf("failed to initialize queue: %w", err), 1)
 		}
+		lock, err := lockDir(queueDir)
+		if err != nil {
+			return cli.Exit(err, 1)
+		}
+		defer lock.Close() //nolint:errcheck
 		q := queue.New(jobStore, reg, cleanupConfig)
 
 		// Initialize scheduler
@@ -1794,4 +1799,19 @@ var sandboxCmd = &cli.Command{
 	Action: func(_ context.Context, cmd *cli.Command) error {
 		return cli.Exit(engine.RunSandbox(cmd.Args().Slice()), 126)
 	},
+}
+
+// lockDir keeps other yafe daemons from using dir until the returned file is closed. A second daemon would fail the
+// first one's running jobs as interrupted and take its socket.
+func lockDir(dir string) (*os.File, error) {
+	//gosec:disable G304 -- The lock file is in yafe's own directory
+	f, err := os.OpenFile(filepath.Join(dir, ".lock"), os.O_CREATE|os.O_RDONLY, 0600)
+	if err != nil {
+		return nil, fmt.Errorf("opening lock file: %w", err)
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil { //nolint:gosec
+		_ = f.Close()
+		return nil, fmt.Errorf("another yafe daemon uses %s: %w", dir, err)
+	}
+	return f, nil
 }
