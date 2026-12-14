@@ -205,7 +205,7 @@ func (m *Manager) RemoveFlow(ctx context.Context, flow string) error {
 }
 
 // replaceFlow updates the secrets one by one. If one fails, the others keep their change, which never grants a secret
-// to a flow it wasn't granted to before.
+// to a flow it wasn't granted to before. A secret deleted meanwhile is skipped, it has nothing left to grant.
 func (m *Manager) replaceFlow(ctx context.Context, from, to string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -223,7 +223,7 @@ func (m *Manager) replaceFlow(ctx context.Context, from, to string) error {
 			secret.Flows = append(secret.Flows, to)
 			slices.Sort(secret.Flows)
 		}
-		if err := m.store.Update(ctx, secret); err != nil {
+		if err := m.store.Update(ctx, secret); err != nil && !errors.Is(err, ErrSecretNotFound) {
 			return err
 		}
 	}

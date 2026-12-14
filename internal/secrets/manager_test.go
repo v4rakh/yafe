@@ -2,6 +2,7 @@ package secrets
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -146,6 +147,32 @@ func TestManager_RenameAndRemoveFlow(t *testing.T) {
 	b, err := store.Get(t.Context(), "b")
 	require.NoError(t, err)
 	assert.Equal(t, []string{}, b.Flows)
+}
+
+// staleListStore lists a secret which was deleted after the listing.
+type staleListStore struct {
+	Store
+	deleted StoredSecret
+}
+
+func (s staleListStore) List(ctx context.Context) ([]StoredSecret, error) {
+	stored, err := s.Store.List(ctx)
+	return append([]StoredSecret{s.deleted}, stored...), err
+}
+
+func TestManager_RenameFlowSkipsDeletedSecrets(t *testing.T) {
+	fileStore, err := NewFileStore(filepath.Join(t.TempDir(), "secrets.json"))
+	require.NoError(t, err)
+	m, err := NewManager(t.Context(), fileStore, testKey(1))
+	require.NoError(t, err)
+	_, err = m.Create(t.Context(), "b", "value", []string{"old"}, "")
+	require.NoError(t, err)
+	m.store = staleListStore{Store: fileStore, deleted: StoredSecret{Secret: Secret{Name: "a", Flows: []string{"old"}}}}
+
+	require.NoError(t, m.RenameFlow(t.Context(), "old", "new"))
+	b, err := m.Get(t.Context(), "b")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"new"}, b.Flows)
 }
 
 func TestParseKey(t *testing.T) {
