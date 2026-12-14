@@ -97,7 +97,6 @@ func (r *FileFlowRegistry) List(ctx context.Context) ([]string, error) {
 
 // Get returns the content of a flow file.
 func (r *FileFlowRegistry) Get(ctx context.Context, name string) ([]byte, error) {
-	name = strings.TrimSpace(name)
 	if err := ValidateFlowName(name); err != nil {
 		return nil, err
 	}
@@ -117,7 +116,6 @@ func (r *FileFlowRegistry) Get(ctx context.Context, name string) ([]byte, error)
 
 // Delete removes a flow file.
 func (r *FileFlowRegistry) Delete(ctx context.Context, name string) error {
-	name = strings.TrimSpace(name)
 	if err := ValidateFlowName(name); err != nil {
 		return err
 	}
@@ -136,7 +134,6 @@ func (r *FileFlowRegistry) Delete(ctx context.Context, name string) error {
 
 // Add creates or replaces a flow file.
 func (r *FileFlowRegistry) Add(ctx context.Context, name string, content []byte) error {
-	name = strings.TrimSpace(name)
 	if err := ValidateFlowName(name); err != nil {
 		return err
 	}
@@ -160,9 +157,6 @@ func (r *FileFlowRegistry) Add(ctx context.Context, name string, content []byte)
 
 // Rename renames a flow from oldName to newName.
 func (r *FileFlowRegistry) Rename(ctx context.Context, oldName, newName string) error {
-	oldName = strings.TrimSpace(oldName)
-	newName = strings.TrimSpace(newName)
-
 	// Validate both names
 	if err := ValidateFlowName(oldName); err != nil {
 		return err
@@ -214,7 +208,6 @@ func (r *FileFlowRegistry) Rename(ctx context.Context, oldName, newName string) 
 
 // ValidateFlowName checks if a flow name is valid.
 func ValidateFlowName(name string) error {
-	name = strings.TrimSpace(name)
 	if name == "" {
 		return fmt.Errorf("%w: empty flow name", ErrInvalidFlowName)
 	}

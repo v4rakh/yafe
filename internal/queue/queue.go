@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 	"sync"
 	"time"
 
@@ -88,7 +87,6 @@ func New(store JobStore, reg registry.FlowRegistry, cleanup CleanupConfig) *JobQ
 }
 
 func (q *JobQueue) Enqueue(ctx context.Context, flowName string, inputs map[string]string) (*Job, error) {
-	flowName = strings.TrimSpace(flowName)
 	if err := registry.ValidateFlowName(flowName); err != nil {
 		return nil, err
 	}

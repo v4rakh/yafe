@@ -74,7 +74,8 @@ func TestFileFlowRegistry_Add(t *testing.T) {
 			wantErr string
 		}{
 			{"empty", "", "empty flow name"},
-			{"whitespace only", "   ", "empty flow name"},
+			{"whitespace only", "   ", "alphanumeric"},
+			{"trailing space", "myflow ", "alphanumeric"},
 			{"contains spaces", "my flow", "alphanumeric"},
 			{"contains slash", "my/flow", "alphanumeric"},
 			{"contains dot", "my.flow", "alphanumeric"},
@@ -124,15 +125,13 @@ func TestFileFlowRegistry_Get(t *testing.T) {
 		assert.Equal(t, expected, content)
 	})
 
-	t.Run("trims whitespace from name", func(t *testing.T) {
+	t.Run("rejects whitespace around name", func(t *testing.T) {
 		reg := setupTestRegistry(t)
-		expected := []byte("content")
-		require.NoError(t, reg.Add(t.Context(), "myflow", expected))
+		require.NoError(t, reg.Add(t.Context(), "myflow", []byte("content")))
 
-		content, err := reg.Get(t.Context(), "  myflow  ")
+		_, err := reg.Get(t.Context(), "  myflow  ")
 
-		require.NoError(t, err)
-		assert.Equal(t, expected, content)
+		assert.ErrorIs(t, err, ErrInvalidFlowName)
 	})
 
 	t.Run("returns error for nonexistent flow", func(t *testing.T) {

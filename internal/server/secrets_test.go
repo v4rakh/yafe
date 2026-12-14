@@ -82,6 +82,7 @@ func TestSecrets_Lifecycle(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, doJSON(t, h, http.MethodDelete, "/api/v1/secrets/token", "secrets-admin", "").Code)
 }
 
+// TestSecrets_FlowGuard also covers names which only differ by whitespace, as they must not reach the granted flow.
 func TestSecrets_FlowGuard(t *testing.T) {
 	srv, store := setupSecretsServer(t)
 	h := srv.httpHandler
@@ -103,6 +104,15 @@ func TestSecrets_FlowGuard(t *testing.T) {
 	} {
 		rec := doJSON(t, h, req.method, req.path, "flow-writer", req.body)
 		assert.Equal(t, http.StatusForbidden, rec.Code, "%s %s: %s", req.method, req.path, rec.Body.String())
+	}
+	for _, req := range []struct{ method, path, body string }{
+		{http.MethodPut, "/api/v1/flows/deploy%20", flow},
+		{http.MethodPut, "/api/v1/flows/deploy%09", flow},
+		{http.MethodDelete, "/api/v1/flows/deploy%20", ""},
+		{http.MethodPost, "/api/v1/flows/plain/rename", `{"new_name":"deploy "}`},
+	} {
+		rec := doJSON(t, h, req.method, req.path, "flow-writer", req.body)
+		assert.Equal(t, http.StatusBadRequest, rec.Code, "%s %s: %s", req.method, req.path, rec.Body.String())
 	}
 	assert.Equal(t, http.StatusCreated, doJSON(t, h, http.MethodPut, "/api/v1/flows/plain", "flow-writer", flow).Code)
 

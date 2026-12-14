@@ -116,14 +116,13 @@ func TestFileQueue_Enqueue(t *testing.T) {
 		assert.Nil(t, job)
 	})
 
-	t.Run("trims whitespace from flow name", func(t *testing.T) {
+	t.Run("rejects whitespace around flow name", func(t *testing.T) {
 		q, reg := setupTestQueue(t)
 		addTestFlow(t, reg, "myflow")
 
-		job, err := q.Enqueue(t.Context(), "  myflow  ", nil)
+		_, err := q.Enqueue(t.Context(), "  myflow  ", nil)
 
-		require.NoError(t, err)
-		assert.Equal(t, "myflow", job.Flow)
+		assert.ErrorIs(t, err, registry.ErrInvalidFlowName)
 	})
 }
 
