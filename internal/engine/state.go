@@ -234,6 +234,7 @@ func (s *StateManager) parseOutputFile(stepName string) (map[string]string, erro
 	defer file.Close() //nolint:errcheck
 
 	scanner := bufio.NewScanner(file)
+	scanner.Buffer(nil, maxOutputLine)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if line == "" || strings.HasPrefix(line, "#") {

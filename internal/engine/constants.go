@@ -17,6 +17,7 @@ const (
 	outputsDirName = "_outputs"
 	toolsDirName   = "_tools"
 	tmpDirName     = "_tmp"
+	maxOutputLine  = 128 << 10 // bytes of a line in a step's output file, Linux's limit for one environment variable
 )
 
 // Tool constants

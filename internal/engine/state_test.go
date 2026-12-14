@@ -3,6 +3,7 @@ package engine
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -243,4 +244,16 @@ func TestStateManager_Cleanup_KeepsExistingDir(t *testing.T) {
 		names = append(names, entry.Name())
 	}
 	assert.Equal(t, []string{toolsDirName, "build", "important.txt"}, names)
+}
+
+func TestStateManager_CollectOutputs_LongValue(t *testing.T) {
+	sm := NewStateManager(t.TempDir(), "test-run")
+	require.NoError(t, sm.Initialize())
+	require.NoError(t, sm.PrepareStep("build"))
+	long := strings.Repeat("x", 100<<10)
+	require.NoError(t, os.WriteFile(sm.OutputFile("build"), []byte("cert="+long+"\n"), fileMode))
+
+	require.NoError(t, sm.CollectOutputs(&ShellStep{Name: "build", Outputs: []StepOutput{{Name: "cert", Type: OutputTypeVariable}}}))
+	value, _ := sm.GetOutput("build", "cert")
+	assert.Equal(t, long, value)
 }
