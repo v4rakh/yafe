@@ -644,6 +644,9 @@ var serveCmd = &cli.Command{
 		if workers < 1 {
 			return cli.Exit(fmt.Errorf("--%s must be at least 1", flagWorkers), 1)
 		}
+		if pollInterval <= 0 {
+			return cli.Exit(fmt.Errorf("--%s must be greater than 0", flagPollInterval), 1)
+		}
 
 		// Auth flags
 		authUser := cmd.String(flagAuthUser)
