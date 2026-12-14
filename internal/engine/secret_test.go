@@ -150,6 +150,17 @@ func TestSecretManager_Mask(t *testing.T) {
 	assert.NotContains(t, masked, "secret123")
 }
 
+// TestSecretManager_Mask_NestedSecrets masks repeatedly, as map order is random.
+func TestSecretManager_Mask_NestedSecrets(t *testing.T) {
+	sm := NewSecretManager()
+	sm.Set("short", "hunter2")
+	sm.Set("long", "hunter2-and-more")
+
+	for range 50 {
+		assert.Equal(t, "token ***", sm.Mask("token hunter2-and-more"))
+	}
+}
+
 func TestSecretManager_Mask_EmptySecret(t *testing.T) {
 	sm := NewSecretManager()
 	sm.Set("empty", "")

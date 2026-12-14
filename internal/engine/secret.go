@@ -3,7 +3,9 @@ package engine
 import (
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -134,15 +136,16 @@ func (m *SecretManager) Names() []string {
 	return names
 }
 
-// Mask replaces all secret values in the input string with the mask.
+// Mask replaces all secret values in the input string with the mask. It replaces the longest first, so a secret
+// containing another one is masked as a whole.
 func (m *SecretManager) Mask(input string) string {
-	result := input
-	for _, value := range m.secrets {
+	values := slices.SortedFunc(maps.Values(m.secrets), func(a, b string) int { return len(b) - len(a) })
+	for _, value := range values {
 		if value != "" {
-			result = strings.ReplaceAll(result, value, secretMask)
+			input = strings.ReplaceAll(input, value, secretMask)
 		}
 	}
-	return result
+	return input
 }
 
 // Clone creates a copy of the secret manager.
