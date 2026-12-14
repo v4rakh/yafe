@@ -30,9 +30,13 @@ type StateManager struct {
 
 // NewStateManager creates a new state manager.
 // If baseDir is empty, it defaults to the system temp directory with a yafe-<runID> prefix.
+// A relative baseDir is made absolute, as steps run in it and would resolve it elsewhere.
 func NewStateManager(baseDir string, runID string) *StateManager {
 	if baseDir == "" {
 		baseDir = filepath.Join(os.TempDir(), stateDirPrefix+runID)
+	}
+	if abs, err := filepath.Abs(baseDir); err == nil {
+		baseDir = abs
 	}
 	return &StateManager{
 		baseDir: baseDir,

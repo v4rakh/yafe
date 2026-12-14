@@ -298,6 +298,25 @@ steps:
 	require.NoError(t, err)
 }
 
+func TestEngine_Run_RelativeStateDir(t *testing.T) {
+	t.Chdir(t.TempDir())
+	e := NewEngine()
+	flow, err := e.LoadBytes([]byte(`
+state-dir: work
+runs-on: host
+steps:
+  - name: build
+    kind: shell
+    cmd: echo "version=2" >> $YAFE_OUTPUT
+    outputs:
+      - name: version
+        type: variable
+`))
+	require.NoError(t, err)
+
+	require.NoError(t, e.Run(t.Context(), flow, WithLogWriter(&bytes.Buffer{})))
+}
+
 func TestEngine_Run_StateSharing_MissingOutput(t *testing.T) {
 	yamlData := []byte(`
 runs-on: host
