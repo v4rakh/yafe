@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/coreos/go-oidc/v3/oidc"
 )
 
 const (
@@ -159,7 +161,8 @@ func (l *loginLimiter) blockedLocked(client netip.Addr, now time.Time) bool {
 }
 
 // verify checks a bearer token. Invalid ones count as failed logins, as each can make the verifier fetch the
-// identity provider's keys.
+// identity provider's keys. Expired ones don't, the verifier rejects them before that, and sessions which end
+// would otherwise block their own next login.
 func (l *loginLimiter) verify(r *http.Request, tokens TokenVerifier, token string) (*User, error) {
 	client := clientAddr(r, l.limits.TrustedProxies)
 	l.mu.Lock()
@@ -170,7 +173,8 @@ func (l *loginLimiter) verify(r *http.Request, tokens TokenVerifier, token strin
 	}
 
 	user, err := tokens.Verify(r.Context(), token)
-	if err != nil && client.IsValid() {
+	var expired *oidc.TokenExpiredError
+	if err != nil && !errors.As(err, &expired) && client.IsValid() {
 		l.mu.Lock()
 		l.failures[client]++
 		l.mu.Unlock()

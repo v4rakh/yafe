@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/go-jose/go-jose/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -242,6 +243,13 @@ func TestMiddleware_BearerToken(t *testing.T) {
 		}
 		assert.Equal(t, http.StatusTooManyRequests, serve(h, "Authorization", "Bearer abc").Code)
 		assert.Equal(t, DefaultMaxFailures, calls)
+	})
+
+	t.Run("expired tokens don't count as failed logins", func(t *testing.T) {
+		h := handler(keys, verifierFunc(func() (*User, error) { return nil, &oidc.TokenExpiredError{} }))
+		for range DefaultMaxFailures + 1 {
+			assert.Equal(t, http.StatusUnauthorized, serve(h, "Authorization", "Bearer abc").Code)
+		}
 	})
 }
 
