@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -87,7 +88,7 @@ func (s *ShellStep) Execute(ctx context.Context, runID string, state *StateManag
 	scriptDir := ""
 	if state.sandbox != nil {
 		sandbox = state.sandbox
-		scriptDir = sandbox.tmpDir
+		scriptDir = sandbox.tmp
 	}
 
 	prefix := fmt.Sprintf(scriptPrefix, os.Getpid(), runID)
@@ -96,6 +97,10 @@ func (s *ShellStep) Execute(ctx context.Context, runID string, state *StateManag
 		return fmt.Errorf("%w: %w", ErrShellStepTempScriptCreation, err)
 	}
 	scriptPath := scriptFile.Name()
+	runPath := scriptPath
+	if sandbox != nil {
+		runPath = filepath.Join(sandbox.tmpDir, filepath.Base(scriptPath))
+	}
 
 	defer func() {
 		if errRemove := os.Remove(scriptPath); errRemove != nil {
@@ -125,7 +130,7 @@ func (s *ShellStep) Execute(ctx context.Context, runID string, state *StateManag
 
 	log.Debug().Msgf("Created temporary shell step script '%s'", scriptPath)
 
-	args := []string{shellShebang, s.Shell, scriptPath}
+	args := []string{shellShebang, s.Shell, runPath}
 	if sandbox != nil {
 		args = slices.Concat(sandbox.args, args)
 	}

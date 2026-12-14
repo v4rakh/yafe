@@ -24,6 +24,8 @@ type StateManager struct {
 	stepDirs    []string // created step directories, removed on cleanup if empty
 	processes   processGroups
 	sandbox     *sandboxRun // nil = steps are not sandboxed
+	root        *os.Root    // state directory, through which steps can't redirect yafe's files with symlinks
+	opened      []*os.File  // directories of openDir, closed on cleanup
 }
 
 // NewStateManager creates a new state manager.
@@ -95,14 +97,37 @@ func (s *StateManager) Initialize() error {
 	if err := os.MkdirAll(s.baseDir, dirMode); err != nil {
 		return fmt.Errorf("creating state directory %s: %w", s.baseDir, err)
 	}
+	root, err := os.OpenRoot(s.baseDir)
+	if err != nil {
+		return fmt.Errorf("opening state directory %s: %w", s.baseDir, err)
+	}
+	s.root = root
 
-	outputsDir := filepath.Join(s.baseDir, outputsDirName)
-	if err := os.MkdirAll(outputsDir, dirMode); err != nil {
-		return fmt.Errorf("creating outputs directory %s: %w", outputsDir, err)
+	if err := root.MkdirAll(outputsDirName, dirMode); err != nil {
+		_ = root.Close()
+		s.root = nil
+		return fmt.Errorf("creating outputs directory in %s: %w", s.baseDir, err)
 	}
 
 	log.Debug().Msgf("Initialized state directory at %s", s.baseDir)
 	return nil
+}
+
+// openDir creates the directory name in the state directory and opens it. Paths below
+// /proc/self/fd/<fd> of the result stay in it, even if a step replaces it with a symlink.
+func (s *StateManager) openDir(name string) (*os.File, error) {
+	if path := filepath.Join(s.baseDir, name); isMissing(path) {
+		s.created = append(s.created, path)
+	}
+	if err := s.root.MkdirAll(name, dirMode); err != nil {
+		return nil, fmt.Errorf("creating %s in %s: %w", name, s.baseDir, err)
+	}
+	dir, err := s.root.Open(name)
+	if err != nil {
+		return nil, fmt.Errorf("opening %s in %s: %w", name, s.baseDir, err)
+	}
+	s.opened = append(s.opened, dir)
+	return dir, nil
 }
 
 // StepDir returns the path to a step's directory within the state directory.
@@ -121,13 +146,12 @@ func (s *StateManager) PrepareStep(stepName string) error {
 	if isMissing(stepDir) {
 		s.stepDirs = append(s.stepDirs, stepDir)
 	}
-	if err := os.MkdirAll(stepDir, dirMode); err != nil {
+	if err := s.root.MkdirAll(stepName, dirMode); err != nil {
 		return fmt.Errorf("creating step directory %s: %w", stepDir, err)
 	}
 
 	outputFile := s.OutputFile(stepName)
-	//gosec:disable G304 -- Explicitly allowed to use any location
-	f, err := os.Create(outputFile)
+	f, err := s.root.Create(filepath.Join(outputsDirName, stepName))
 	if err != nil {
 		return fmt.Errorf("creating output file %s: %w", outputFile, err)
 	}
@@ -195,8 +219,7 @@ func (s *StateManager) parseOutputFile(stepName string) (map[string]string, erro
 	result := make(map[string]string)
 	outputFile := s.OutputFile(stepName)
 
-	//gosec:disable G304 -- Explicitly allowed to use any location
-	file, err := os.Open(outputFile)
+	file, err := s.root.Open(filepath.Join(outputsDirName, stepName))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return result, nil
@@ -248,6 +271,12 @@ func (s *StateManager) SetOutput(stepName, outputName, value string) {
 // Cleanup removes everything yafe created. A state directory which existed before the run is kept.
 func (s *StateManager) Cleanup() error {
 	log.Debug().Msgf("Cleaning up state directory at %s", s.baseDir)
+	for _, dir := range s.opened {
+		_ = dir.Close()
+	}
+	if s.root != nil {
+		_ = s.root.Close()
+	}
 	for _, path := range s.created {
 		if err := os.RemoveAll(path); err != nil {
 			return fmt.Errorf("removing %s: %w", path, err)

@@ -41,7 +41,8 @@ type ToolMeta struct {
 
 // ToolManager handles tool resolution and caching.
 type ToolManager struct {
-	toolsDir string
+	toolsDir string        // where yafe writes the tools
+	pathDir  string        // toolsDir as steps see it
 	cacheDir string        // downloads shared between runs, "" = none
 	timeout  time.Duration // limits each download attempt, 0 = none
 }
@@ -57,26 +58,26 @@ var toolClient = func() *http.Client {
 
 // NewToolManager creates a new tool manager.
 func NewToolManager(toolsDir string) *ToolManager {
-	return &ToolManager{toolsDir: toolsDir}
+	return &ToolManager{toolsDir: toolsDir, pathDir: toolsDir}
 }
 
 // Initialize creates the tools' directory.
 func (m *ToolManager) Initialize() error {
 	if err := os.MkdirAll(m.toolsDir, dirMode); err != nil {
-		return fmt.Errorf("creating tools directory %s: %w", m.toolsDir, err)
+		return fmt.Errorf("creating tools directory %s: %w", m.pathDir, err)
 	}
 	if m.cacheDir != "" {
 		if err := os.MkdirAll(m.cacheDir, dirMode); err != nil {
 			return fmt.Errorf("creating tool cache directory %s: %w", m.cacheDir, err)
 		}
 	}
-	log.Debug().Msgf("Initialized tools directory at %s", m.toolsDir)
+	log.Debug().Msgf("Initialized tools directory at %s", m.pathDir)
 	return nil
 }
 
 // ToolsDir returns the path to the tools' directory.
 func (m *ToolManager) ToolsDir() string {
-	return m.toolsDir
+	return m.pathDir
 }
 
 // Resolve resolves all tool declarations.

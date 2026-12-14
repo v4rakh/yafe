@@ -68,7 +68,7 @@ func (s *Sandbox) checkOverlap(path string) error {
 // checkReadable returns an error unless sandboxed steps could read the opened file f themselves. It checks the opened
 // file and not its path, as a symlink in the path may point elsewhere or change after the check.
 func (s *Sandbox) checkReadable(f *os.File) error {
-	path, err := filepath.EvalSymlinks(fmt.Sprintf("/proc/self/fd/%d", f.Fd()))
+	path, err := filepath.EvalSymlinks(fdPath(f))
 	if err != nil {
 		return fmt.Errorf("%w: resolving %s: %w", ErrSandbox, f.Name(), err)
 	}
@@ -87,6 +87,7 @@ func (s *Sandbox) checkReadable(f *os.File) error {
 type sandboxRun struct {
 	dir    *os.File // state directory, opened once checked so a changed path can't swap it
 	tmpDir string   // TMPDIR of the steps, as they can't write to /tmp
+	tmp    string   // tmpDir as yafe writes it, valid only in yafe's process, see StateManager.openDir
 	args   []string // helper command, followed by the step command
 }
 
@@ -102,7 +103,7 @@ func (s *Sandbox) prepare(state *StateManager) (*sandboxRun, error) {
 		return nil, fmt.Errorf("%w: opening state directory: %w", ErrSandbox, err)
 	}
 	// Check what was opened, a symlink in the path may point elsewhere or change after the check
-	if opened, err := filepath.EvalSymlinks(fmt.Sprintf("/proc/self/fd/%d", dir.Fd())); err != nil {
+	if opened, err := filepath.EvalSymlinks(fdPath(dir)); err != nil {
 		_ = dir.Close()
 		return nil, fmt.Errorf("%w: resolving state directory: %w", ErrSandbox, err)
 	} else if err := s.checkOverlap(opened); err != nil {
@@ -110,13 +111,10 @@ func (s *Sandbox) prepare(state *StateManager) (*sandboxRun, error) {
 		return nil, err
 	}
 
-	tmpDir := filepath.Join(baseDir, tmpDirName)
-	if isMissing(tmpDir) {
-		state.created = append(state.created, tmpDir)
-	}
-	if err := os.MkdirAll(tmpDir, dirMode); err != nil {
+	tmp, err := state.openDir(tmpDirName)
+	if err != nil {
 		_ = dir.Close()
-		return nil, fmt.Errorf("creating %s: %w", tmpDir, err)
+		return nil, err
 	}
 
 	args := []string{s.Executable, SandboxCommand}
@@ -126,7 +124,7 @@ func (s *Sandbox) prepare(state *StateManager) (*sandboxRun, error) {
 	for _, path := range s.RWPaths {
 		args = append(args, "--rw", path)
 	}
-	return &sandboxRun{dir: dir, tmpDir: tmpDir, args: append(args, "--")}, nil
+	return &sandboxRun{dir: dir, tmpDir: filepath.Join(baseDir, tmpDirName), tmp: fdPath(tmp), args: append(args, "--")}, nil
 }
 
 // RunSandbox restricts the current process to the paths in args and executes the command after "--" in its place.
@@ -191,4 +189,9 @@ func resolvePath(path string) string {
 func isWithin(path, base string) bool {
 	rel, err := filepath.Rel(base, path)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// fdPath returns the path of the opened file f.
+func fdPath(f *os.File) string {
+	return fmt.Sprintf("/proc/self/fd/%d", f.Fd())
 }

@@ -121,3 +121,45 @@ func TestSandbox_LimitsSecretSources(t *testing.T) {
 	}))
 	assert.Equal(t, map[string]string{"file": "allowed", "env": "shown"}, m.secrets)
 }
+
+func TestSandbox_IgnoresSymlinksOfSteps(t *testing.T) {
+	requireLandlock(t)
+	executable, err := os.Executable()
+	require.NoError(t, err)
+
+	dataDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dataDir, "secret"), []byte("key=s3cret"), 0600))
+	e := NewEngine()
+	e.Sandbox = &Sandbox{Executable: executable, Paths: DefaultSandboxPaths, Forbidden: []string{dataDir}}
+
+	for name, steps := range map[string]string{
+		"output file of a later step in the data directory": `
+  - name: plant
+    kind: shell
+    cmd: rm -rf "$YAFE_STATE/_outputs" && ln -s %[1]s "$YAFE_STATE/_outputs"
+  - name: secret
+    kind: shell
+    cmd: echo hi`,
+		"data file as outputs of the step": `
+  - name: plant
+    kind: shell
+    outputs:
+      - name: key
+        type: variable
+    cmd: rm "$YAFE_OUTPUT" && ln -s %[1]s/secret "$YAFE_OUTPUT"
+  - name: leak
+    kind: shell
+    cmd: echo "${{ steps.plant.outputs.key }}"`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			flow, err := e.LoadBytes(fmt.Appendf(nil, "runs-on: host\nsteps:"+steps+"\n", dataDir))
+			require.NoError(t, err)
+			var out bytes.Buffer
+			require.Error(t, e.Run(t.Context(), flow, WithLogWriter(&out)))
+			assert.NotContains(t, out.String(), "s3cret")
+			data, err := os.ReadFile(filepath.Join(dataDir, "secret"))
+			require.NoError(t, err)
+			assert.Equal(t, "key=s3cret", string(data))
+		})
+	}
+}

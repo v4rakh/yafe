@@ -184,6 +184,13 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 		toolManager := NewToolManager(filepath.Join(state.BaseDir(), toolsDirName))
 		toolManager.cacheDir = e.ToolCacheDir
 		toolManager.timeout = e.ToolTimeout
+		if state.sandbox != nil {
+			dir, err := state.openDir(toolsDirName)
+			if err != nil {
+				return fmt.Errorf("initializing tools: %w", err)
+			}
+			toolManager.toolsDir = fdPath(dir)
+		}
 		if err := toolManager.Initialize(); err != nil {
 			return fmt.Errorf("initializing tools: %w", err)
 		}
