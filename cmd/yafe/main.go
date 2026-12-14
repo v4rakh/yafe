@@ -345,8 +345,8 @@ var runCmd = &cli.Command{
 	Usage: "run /path/to/flow.yaml directly",
 	Flags: []cli.Flag{stepEnvFlag, stepTimeoutFlag, toolCacheDirFlag, toolTimeoutFlag, stepSandboxFlag, stepSandboxPathsFlag, stepSandboxRWPathsFlag},
 	Action: func(ctx context.Context, cmd *cli.Command) error {
-		if !cmd.Args().Present() || cmd.Args().Len() < 1 {
-			return cli.Exit(errors.New("args required - try 'run help'"), 1)
+		if cmd.Args().Len() != 1 {
+			return cli.Exit(errors.New("exactly one flow file required - try 'run help'"), 1)
 		}
 
 		ctx, cancel := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
