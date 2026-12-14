@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -24,7 +25,7 @@ type Table struct {
 func NewTable(headers ...string) *Table {
 	widths := make([]int, len(headers))
 	for i, h := range headers {
-		widths[i] = len(h)
+		widths[i] = utf8.RuneCountInString(h)
 	}
 	return &Table{
 		headers: headers,
@@ -32,7 +33,7 @@ func NewTable(headers ...string) *Table {
 	}
 }
 
-// AddRow adds a row to the table.
+// AddRow adds a row to the table. Widths count runes, as fmt pads by them.
 func (t *Table) AddRow(values ...string) {
 	// Pad or truncate to match header count
 	row := make([]string, len(t.headers))
@@ -42,9 +43,7 @@ func (t *Table) AddRow(values ...string) {
 		} else {
 			row[i] = emptyValue
 		}
-		if len(row[i]) > t.widths[i] {
-			t.widths[i] = len(row[i])
-		}
+		t.widths[i] = max(t.widths[i], utf8.RuneCountInString(row[i]))
 	}
 	t.rows = append(t.rows, row)
 }
@@ -131,13 +130,15 @@ func FormatInt(i *int) string {
 	return strconv.Itoa(*i)
 }
 
-// TruncateString truncates a string to maxLen, adding "..." if truncated.
+// TruncateString truncates a string to maxLen runes, adding "..." if truncated. Counting runes, it never cuts a
+// character in half.
 func TruncateString(s string, maxLen int) string {
-	if len(s) <= maxLen {
+	runes := []rune(s)
+	if len(runes) <= maxLen {
 		return s
 	}
 	if maxLen <= 3 {
-		return s[:maxLen]
+		return string(runes[:maxLen])
 	}
-	return s[:maxLen-3] + "..."
+	return string(runes[:maxLen-3]) + "..."
 }

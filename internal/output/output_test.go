@@ -58,6 +58,17 @@ func TestTable_Render(t *testing.T) {
 		assert.Contains(t, output, "beta")
 	})
 
+	t.Run("aligns columns with multi-byte characters", func(t *testing.T) {
+		table := NewTable("Name", "X")
+		table.AddRow("ü", "1")
+		table.AddRow("abc", "2")
+
+		var buf bytes.Buffer
+		table.Render(&buf)
+
+		assert.Equal(t, "Name  X\nü     1\nabc   2\n", buf.String())
+	})
+
 	t.Run("renders empty table with only headers", func(t *testing.T) {
 		table := NewTable("ID", "Name")
 
@@ -207,6 +218,12 @@ func TestTruncateString(t *testing.T) {
 		maxLen int
 		want   string
 	}{
+		{
+			name:   "multi-byte characters",
+			input:  "Größenänderung",
+			maxLen: 8,
+			want:   "Größe...",
+		},
 		{
 			name:   "string shorter than max",
 			input:  "hello",
