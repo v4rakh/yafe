@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -11,7 +12,6 @@ import (
 	"strings"
 
 	"git.myservermanager.com/varakh/yafe/internal/atomicfile"
-	"github.com/rs/zerolog/log"
 )
 
 const flowFileExtension = ".yaml"
@@ -143,7 +143,8 @@ func (r *FileFlowRegistry) Add(ctx context.Context, name string, content []byte)
 	return nil
 }
 
-// Rename renames a flow from oldName to newName.
+// Rename renames a flow from oldName to newName. It links the file to the new name first, which unlike a rename fails
+// if that exists, also when it was added meanwhile.
 func (r *FileFlowRegistry) Rename(ctx context.Context, oldName, newName string) error {
 	// Validate both names
 	if err := ValidateFlowName(oldName); err != nil {
@@ -153,35 +154,20 @@ func (r *FileFlowRegistry) Rename(ctx context.Context, oldName, newName string) 
 		return err
 	}
 
-	// Check old flow exists
 	oldPath := r.Path(oldName)
-	if _, err := os.Stat(oldPath); os.IsNotExist(err) {
-		return fmt.Errorf("%w: %s", ErrFlowNotFound, oldName)
-	}
-
-	// Check new name doesn't exist
 	newPath := r.Path(newName)
-	if _, err := os.Stat(newPath); err == nil {
-		return fmt.Errorf("%w: %s", ErrFlowExists, newName)
+	if err := os.Link(oldPath, newPath); err != nil {
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return fmt.Errorf("%w: %s", ErrFlowNotFound, oldName)
+		case errors.Is(err, fs.ErrExist):
+			return fmt.Errorf("%w: %s", ErrFlowExists, newName)
+		}
+		return fmt.Errorf("renaming flow file: %w", err)
 	}
-
-	// Read old file content
-	//gosec:disable G304 -- Explicitly allowed within registry
-	content, err := os.ReadFile(oldPath)
-	if err != nil {
-		return fmt.Errorf("reading flow file: %w", err)
-	}
-
-	if err := atomicfile.Write(newPath, content); err != nil {
-		return fmt.Errorf("writing flow file: %w", err)
-	}
-
-	// Delete old file after new file is committed
 	if err := os.Remove(oldPath); err != nil {
-		// Log warning but return success (new file exists)
-		log.Warn().Err(err).Str("path", oldPath).Msg("Failed to delete old flow file after rename")
+		return fmt.Errorf("removing old flow file: %w", err)
 	}
-
 	return nil
 }
 
