@@ -113,7 +113,7 @@ func (m *ToolManager) resolveDownloadedTool(ctx context.Context, decl ToolDeclar
 	defer cleanup()
 
 	if isArchiveURL(decl.URL) {
-		if err := m.extractArchiveByURL(src, decl.URL, m.toolsDir, decl.Name, decl.Path); err != nil {
+		if err := extractArchive(src, decl.URL, m.toolsDir, decl.Name, decl.Path); err != nil {
 			return err
 		}
 	} else {
@@ -328,40 +328,29 @@ func (m *ToolManager) verifyChecksum(path, expected string) error {
 	return nil
 }
 
-// extractArchiveByURL extracts a binary from an archive, using URL to detect format.
-func (m *ToolManager) extractArchiveByURL(archive, url, destDir, toolName, binaryPath string) error {
-	lowerURL := strings.ToLower(url)
-
+// extractArchive writes the file binaryPath of the archive, downloaded from url, to destDir/toolName.
+func extractArchive(archive, url, destDir, toolName, binaryPath string) error {
+	destPath := filepath.Join(destDir, toolName)
 	var err error
-	switch {
-	case strings.HasSuffix(lowerURL, ".tar.gz") || strings.HasSuffix(lowerURL, ".tgz"):
-		err = m.extractTarGz(archive, destDir, toolName, binaryPath)
-	case strings.HasSuffix(lowerURL, ".tar.bz2"):
-		err = m.extractTarBz2(archive, destDir, toolName, binaryPath)
-	case strings.HasSuffix(lowerURL, ".tar"):
-		err = m.extractTar(archive, destDir, toolName, binaryPath)
-	case strings.HasSuffix(lowerURL, ".zip"):
-		err = m.extractZip(archive, destDir, toolName, binaryPath)
-	default:
-		return fmt.Errorf("%w: unsupported archive format", ErrToolExtract)
+	if format := archiveFormat(url); format == ".zip" {
+		err = extractZip(archive, binaryPath, destPath)
+	} else {
+		err = extractTar(archive, format, binaryPath, destPath)
 	}
-
 	if err != nil {
 		return err
 	}
 
-	// Make binary executable
-	toolPath := filepath.Join(destDir, toolName)
 	//gosec:disable G302 -- tools must be executable
-	if err := os.Chmod(toolPath, toolFileMode); err != nil {
+	if err := os.Chmod(destPath, toolFileMode); err != nil {
 		return fmt.Errorf("making extracted tool %s executable: %w", toolName, err)
 	}
-
+	log.Debug().Msgf("Extracted %s from archive to %s", binaryPath, destPath)
 	return nil
 }
 
-// extractTarGz extracts a gzipped tar archive.
-func (m *ToolManager) extractTarGz(archive, destDir, toolName, binaryPath string) error {
+// extractTar extracts binaryPath from a tar archive, compressed according to format.
+func extractTar(archive, format, binaryPath, destPath string) error {
 	//gosec:disable G304 -- archive is temp file path
 	file, err := os.Open(archive)
 	if err != nil {
@@ -369,87 +358,36 @@ func (m *ToolManager) extractTarGz(archive, destDir, toolName, binaryPath string
 	}
 	defer file.Close() //nolint:errcheck
 
-	gzr, err := gzip.NewReader(file)
-	if err != nil {
-		return fmt.Errorf("%w: creating gzip reader: %w", ErrToolExtract, err)
+	var r io.Reader = file
+	switch format {
+	case ".tar.gz", ".tgz":
+		gzr, err := gzip.NewReader(file)
+		if err != nil {
+			return fmt.Errorf("%w: creating gzip reader: %w", ErrToolExtract, err)
+		}
+		defer gzr.Close() //nolint:errcheck
+		r = gzr
+	case ".tar.bz2":
+		r = bzip2.NewReader(file)
 	}
-	defer gzr.Close() //nolint:errcheck
 
-	return m.extractFromTar(tar.NewReader(gzr), destDir, toolName, binaryPath)
-}
-
-// extractTarBz2 extracts a bzip2 tar archive.
-func (m *ToolManager) extractTarBz2(archive, destDir, toolName, binaryPath string) error {
-	//gosec:disable G304 -- archive is temp file path
-	file, err := os.Open(archive)
-	if err != nil {
-		return fmt.Errorf("%w: opening archive: %w", ErrToolExtract, err)
-	}
-	defer file.Close() //nolint:errcheck
-
-	bzr := bzip2.NewReader(file)
-	return m.extractFromTar(tar.NewReader(bzr), destDir, toolName, binaryPath)
-}
-
-// extractTar extracts a plain tar archive.
-func (m *ToolManager) extractTar(archive, destDir, toolName, binaryPath string) error {
-	//gosec:disable G304 -- archive is temp file path
-	file, err := os.Open(archive)
-	if err != nil {
-		return fmt.Errorf("%w: opening archive: %w", ErrToolExtract, err)
-	}
-	defer file.Close() //nolint:errcheck
-
-	return m.extractFromTar(tar.NewReader(file), destDir, toolName, binaryPath)
-}
-
-// extractFromTar extracts a specific file from a tar reader.
-func (m *ToolManager) extractFromTar(tr *tar.Reader, destDir, toolName, binaryPath string) error {
+	tr := tar.NewReader(r)
 	for {
 		header, err := tr.Next()
 		if err == io.EOF {
-			break
+			return fmt.Errorf("%w: %s", ErrToolBinaryNotFound, binaryPath)
 		}
 		if err != nil {
 			return fmt.Errorf("%w: reading tar: %w", ErrToolExtract, err)
 		}
-
-		// Clean the path and check for match
-		cleanName := filepath.Clean(header.Name)
-		if cleanName == binaryPath || strings.HasSuffix(cleanName, "/"+binaryPath) {
-			destPath := filepath.Join(destDir, toolName)
-
-			// Security check: ensure dest is within destDir
-			if !strings.HasPrefix(filepath.Clean(destPath), filepath.Clean(destDir)) {
-				return fmt.Errorf("%w: path traversal attempt", ErrToolExtract)
-			}
-
-			//gosec:disable G304 -- destPath is sanitized
-			outFile, err := os.Create(destPath)
-			if err != nil {
-				return fmt.Errorf("%w: creating output file: %w", ErrToolExtract, err)
-			}
-
-			// Limit extraction size to prevent zip bombs (1GB max)
-			limited := io.LimitReader(tr, 1<<30)
-			_, err = io.Copy(outFile, limited)
-			if closeErr := outFile.Close(); closeErr != nil && err == nil {
-				err = closeErr
-			}
-			if err != nil {
-				return fmt.Errorf("%w: extracting file: %w", ErrToolExtract, err)
-			}
-
-			log.Debug().Msgf("Extracted %s from archive to %s", binaryPath, destPath)
-			return nil
+		if matchesBinaryPath(header.Name, binaryPath) {
+			return writeTool(destPath, tr)
 		}
 	}
-
-	return fmt.Errorf("%w: %s", ErrToolBinaryNotFound, binaryPath)
 }
 
-// extractZip extracts a specific file from a zip archive.
-func (m *ToolManager) extractZip(archive, destDir, toolName, binaryPath string) error {
+// extractZip extracts binaryPath from a zip archive.
+func extractZip(archive, binaryPath, destPath string) error {
 	r, err := zip.OpenReader(archive)
 	if err != nil {
 		return fmt.Errorf("%w: opening zip: %w", ErrToolExtract, err)
@@ -457,52 +395,54 @@ func (m *ToolManager) extractZip(archive, destDir, toolName, binaryPath string) 
 	defer r.Close() //nolint:errcheck
 
 	for _, f := range r.File {
-		cleanName := filepath.Clean(f.Name)
-		if cleanName == binaryPath || strings.HasSuffix(cleanName, "/"+binaryPath) {
-			destPath := filepath.Join(destDir, toolName)
+		if !matchesBinaryPath(f.Name, binaryPath) {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return fmt.Errorf("%w: opening file in zip: %w", ErrToolExtract, err)
+		}
+		defer rc.Close() //nolint:errcheck
+		return writeTool(destPath, rc)
+	}
+	return fmt.Errorf("%w: %s", ErrToolBinaryNotFound, binaryPath)
+}
 
-			// Security check
-			if !strings.HasPrefix(filepath.Clean(destPath), filepath.Clean(destDir)) {
-				return fmt.Errorf("%w: path traversal attempt", ErrToolExtract)
-			}
+// matchesBinaryPath reports whether the archive entry name is binaryPath, or ends with it.
+func matchesBinaryPath(name, binaryPath string) bool {
+	name = filepath.Clean(name)
+	return name == binaryPath || strings.HasSuffix(name, "/"+binaryPath)
+}
 
-			rc, err := f.Open()
-			if err != nil {
-				return fmt.Errorf("%w: opening file in zip: %w", ErrToolExtract, err)
-			}
+// writeTool writes the extracted tool r to path, at most 1 GB against zip bombs.
+func writeTool(path string, r io.Reader) error {
+	//gosec:disable G304 -- path is the tools directory and the checked tool name
+	out, err := os.Create(path)
+	if err != nil {
+		return fmt.Errorf("%w: creating output file: %w", ErrToolExtract, err)
+	}
+	_, err = io.Copy(out, io.LimitReader(r, 1<<30))
+	if closeErr := out.Close(); closeErr != nil && err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return fmt.Errorf("%w: extracting file: %w", ErrToolExtract, err)
+	}
+	return nil
+}
 
-			//gosec:disable G304 -- destPath is sanitized
-			outFile, err := os.Create(destPath)
-			if err != nil {
-				rc.Close() //nolint:errcheck,gosec
-				return fmt.Errorf("%w: creating output file: %w", ErrToolExtract, err)
-			}
-
-			// Limit extraction size
-			limited := io.LimitReader(rc, 1<<30)
-			_, err = io.Copy(outFile, limited)
-			if closeErr := outFile.Close(); closeErr != nil && err == nil {
-				err = closeErr
-			}
-			rc.Close() //nolint:errcheck,gosec
-			if err != nil {
-				return fmt.Errorf("%w: extracting file: %w", ErrToolExtract, err)
-			}
-
-			log.Debug().Msgf("Extracted %s from zip to %s", binaryPath, destPath)
-			return nil
+// archiveFormat returns the file extension of the archive at url, or "" if it is none.
+func archiveFormat(url string) string {
+	lower := strings.ToLower(url)
+	for _, format := range []string{".tar.gz", ".tgz", ".tar.bz2", ".tar", ".zip"} {
+		if strings.HasSuffix(lower, format) {
+			return format
 		}
 	}
-
-	return fmt.Errorf("%w: %s", ErrToolBinaryNotFound, binaryPath)
+	return ""
 }
 
 // isArchiveURL checks if URL points to an archive file.
 func isArchiveURL(url string) bool {
-	lower := strings.ToLower(url)
-	return strings.HasSuffix(lower, ".tar.gz") ||
-		strings.HasSuffix(lower, ".tgz") ||
-		strings.HasSuffix(lower, ".tar.bz2") ||
-		strings.HasSuffix(lower, ".tar") ||
-		strings.HasSuffix(lower, ".zip")
+	return archiveFormat(url) != ""
 }
