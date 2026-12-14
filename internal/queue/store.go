@@ -18,6 +18,9 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// invalidSuffix marks pending job files which can't be read, so Claim skips them.
+const invalidSuffix = ".invalid"
+
 // JobStore persists jobs and their logs.
 type JobStore interface {
 	// Create stores a new pending job.
@@ -104,6 +107,8 @@ func (s *FileStore) Claim(ctx context.Context) (*Job, error) {
 	return nil, nil //nolint:nilnil
 }
 
+// tryClaimJob moves the pending job filename to running. It sets aside a file it can't read, which would otherwise
+// block every job after it.
 func (s *FileStore) tryClaimJob(ctx context.Context, filename string) (*Job, bool, error) {
 	pendingPath := filepath.Join(s.baseDir, JobStatusPending.String(), filename)
 
@@ -132,8 +137,15 @@ func (s *FileStore) tryClaimJob(ctx context.Context, filename string) (*Job, boo
 	}
 
 	job, err := s.readJob(JobStatusPending, filename)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, false, nil
+	}
 	if err != nil {
-		return nil, false, err
+		log.Error().Err(err).Str("file", pendingPath).Msg("Setting aside unreadable job file")
+		if err := os.Rename(pendingPath, pendingPath+invalidSuffix); err != nil {
+			return nil, false, fmt.Errorf("setting aside job file: %w", err)
+		}
+		return nil, false, nil
 	}
 
 	// Move to running

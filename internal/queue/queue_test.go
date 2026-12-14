@@ -154,6 +154,22 @@ func TestFileQueue_Dequeue(t *testing.T) {
 		assert.Equal(t, job1.ID, dequeued.ID)
 	})
 
+	t.Run("sets aside unreadable job files", func(t *testing.T) {
+		q, reg := setupTestQueue(t)
+		addTestFlow(t, reg, "myflow")
+		job, err := q.Enqueue(t.Context(), "myflow", nil)
+		require.NoError(t, err)
+		broken := filepath.Join(q.store.(*FileStore).baseDir, JobStatusPending.String(), "0-deadbeef.json")
+		require.NoError(t, os.WriteFile(broken, nil, 0600))
+
+		dequeued, err := q.Dequeue(t.Context())
+
+		require.NoError(t, err)
+		require.NotNil(t, dequeued)
+		assert.Equal(t, job.ID, dequeued.ID)
+		assert.FileExists(t, broken+invalidSuffix)
+	})
+
 	t.Run("moves job to running status", func(t *testing.T) {
 		q, reg := setupTestQueue(t)
 		addTestFlow(t, reg, "myflow")
