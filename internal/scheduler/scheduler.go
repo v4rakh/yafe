@@ -285,14 +285,13 @@ func (s *Scheduler) withNextRun(schedule *Schedule) *ScheduleWithNextRun {
 
 // addEntry adds a cron entry for a schedule.
 func (s *Scheduler) addEntry(schedule *Schedule) error {
-	spec := s.cronSpec(schedule)
-
-	entryID, err := s.cron.AddFunc(spec, func() {
-		s.scheduleJob(schedule)
-	})
+	parsed, err := parseSchedule(schedule)
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalidExpression, err)
+		return err
 	}
+	entryID := s.cron.Schedule(parsed, cron.FuncJob(func() {
+		s.scheduleJob(schedule)
+	}))
 
 	s.mu.Lock()
 	if old, ok := s.entries[schedule.Name]; ok {
@@ -362,29 +361,29 @@ func (s *Scheduler) scheduleJob(schedule *Schedule) {
 		Msg("Scheduled job enqueued")
 }
 
-// cronSpec returns the cron specification for a schedule.
-func (s *Scheduler) cronSpec(schedule *Schedule) string {
-	switch schedule.Type {
-	case ScheduleTypeInterval:
-		return "@every " + schedule.Expression
-	case ScheduleTypeCron:
-		return schedule.Expression
-	default:
-		return schedule.Expression
+// parseSchedule returns when the schedule runs. It rejects intervals under 1s, which cron would run every second.
+func parseSchedule(schedule *Schedule) (cron.Schedule, error) {
+	if schedule.Type == ScheduleTypeInterval {
+		interval, err := time.ParseDuration(schedule.Expression)
+		if err != nil {
+			return nil, fmt.Errorf("%w: invalid interval %q: %v", ErrInvalidExpression, schedule.Expression, err)
+		}
+		if interval < time.Second {
+			return nil, fmt.Errorf("%w: interval %q is shorter than 1s", ErrInvalidExpression, schedule.Expression)
+		}
+		return cron.Every(interval), nil
 	}
+	parsed, err := cronParser.Parse(schedule.Expression)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid cron expression %q: %v", ErrInvalidExpression, schedule.Expression, err)
+	}
+	return parsed, nil
 }
 
 // validateExpression validates the schedule expression.
 func (s *Scheduler) validateExpression(schedule *Schedule) error {
-	spec := s.cronSpec(schedule)
-	_, err := cronParser.Parse(spec)
-	if err != nil {
-		if schedule.Type == ScheduleTypeInterval {
-			return fmt.Errorf("%w: invalid interval %q: %v", ErrInvalidExpression, schedule.Expression, err)
-		}
-		return fmt.Errorf("%w: invalid cron expression %q: %v", ErrInvalidExpression, schedule.Expression, err)
-	}
-	return nil
+	_, err := parseSchedule(schedule)
+	return err
 }
 
 // Exists checks if a schedule exists.

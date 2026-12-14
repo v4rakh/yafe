@@ -311,6 +311,13 @@ func TestScheduler_Create(t *testing.T) {
 		assert.Contains(t, err.Error(), "invalid interval")
 	})
 
+	t.Run("create with interval below 1s fails", func(t *testing.T) {
+		for _, expression := range []string{"0s", "-1h", "500ms"} {
+			err := sched.Create(t.Context(), &Schedule{Name: "short", Flow: "test-flow", Type: ScheduleTypeInterval, Expression: expression})
+			assert.ErrorIs(t, err, ErrInvalidExpression, expression)
+		}
+	})
+
 	t.Run("create with nonexistent flow fails", func(t *testing.T) {
 		schedule := &Schedule{
 			Name:       "nonexistent-flow",
