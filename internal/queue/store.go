@@ -12,7 +12,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"git.myservermanager.com/varakh/yafe/internal/atomicfile"
@@ -88,7 +87,6 @@ func (s *FileStore) Claim(ctx context.Context) (*Job, error) {
 		return entries[i].Name() < entries[j].Name()
 	})
 
-	// Try to claim a job with file locking
 	for _, entry := range entries {
 		filename := entry.Name()
 		if !strings.HasSuffix(filename, ".json") {
@@ -109,33 +107,9 @@ func (s *FileStore) Claim(ctx context.Context) (*Job, error) {
 }
 
 // tryClaimJob moves the pending job filename to running. It sets aside a file it can't read, which would otherwise
-// block every job after it.
+// block every job after it. Workers race for the job in Move, which only one of them wins.
 func (s *FileStore) tryClaimJob(ctx context.Context, filename string) (*Job, bool, error) {
 	pendingPath := filepath.Join(s.baseDir, JobStatusPending.String(), filename)
-
-	// Open file for locking
-	//gosec:disable G304 -- Explicitly allowed to use base location
-	f, err := os.Open(pendingPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			// Already claimed by another worker
-			return nil, false, nil
-		}
-		return nil, false, fmt.Errorf("opening job file: %w", err)
-	}
-	defer f.Close() //nolint:errcheck
-
-	// Try to acquire exclusive lock (non-blocking)
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil { //nolint:gosec
-		// Another worker has the lock
-		return nil, false, nil
-	}
-	defer syscall.Flock(int(f.Fd()), syscall.LOCK_UN) //nolint:errcheck,gosec
-
-	// Double-check file still exists (race condition protection)
-	if _, err := os.Stat(pendingPath); os.IsNotExist(err) {
-		return nil, false, nil
-	}
 
 	job, err := s.readJob(JobStatusPending, filename)
 	if errors.Is(err, fs.ErrNotExist) {
