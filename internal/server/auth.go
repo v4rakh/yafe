@@ -87,7 +87,7 @@ func (s *Server) handleCreateKey(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUpdateKey(w http.ResponseWriter, r *http.Request) {
 	var req APIKeyRequest
-	if !s.readJSON(w, r, &req) || !s.checkGrantable(w, r, req.Roles) {
+	if !s.readJSON(w, r, &req) || !s.checkGrantable(w, r, req.Roles) || !s.checkKeyChangeable(w, r) {
 		return
 	}
 
@@ -101,6 +101,9 @@ func (s *Server) handleUpdateKey(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteKey(w http.ResponseWriter, r *http.Request) {
+	if !s.checkKeyChangeable(w, r) {
+		return
+	}
 	id := r.PathValue("id")
 	if err := s.config.Keys.Delete(r.Context(), id); err != nil {
 		s.writeKeyError(w, err)
@@ -123,6 +126,19 @@ func (s *Server) checkGrantable(w http.ResponseWriter, r *http.Request, roles []
 		}
 	}
 	return true
+}
+
+// checkKeyChangeable keeps users from changing or deleting a key with roles they don't have themselves.
+func (s *Server) checkKeyChangeable(w http.ResponseWriter, r *http.Request) bool {
+	if auth.GetUserFromContext(r.Context()) == nil {
+		return true // no auth required for this transport
+	}
+	key, err := s.config.Keys.Get(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.writeKeyError(w, err)
+		return false
+	}
+	return s.checkGrantable(w, r, key.Roles)
 }
 
 func (s *Server) writeKeyError(w http.ResponseWriter, err error) {

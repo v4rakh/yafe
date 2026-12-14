@@ -280,7 +280,8 @@ path such as `resource_access.yafe.roles` reaches nested claims; a claim whose n
 well.
 
 A user without any role can sign in but reaches nothing and is told so. The web interface only shows what the roles
-allow. Users with `keys:write` can create API keys for integrations, but only with roles they have themselves.
+allow. Users with `keys:write` can create API keys for integrations, but only with roles they have themselves, and
+only change or delete keys whose roles they have.
 
 Roles are read from every access token, not only at sign-in, so the access token lifetime bounds how long a removed
 role keeps working.

@@ -79,6 +79,8 @@ func TestKeys_Lifecycle(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, doJSON(t, h, http.MethodGet, "/api/v1/keys/"+created.ID, "keys-admin", "").Code)
 }
 
+// TestKeys_CannotGrantMissingRoles checks that keys:write can't grant roles its user lacks, nor take them away or
+// delete a key which has them.
 func TestKeys_CannotGrantMissingRoles(t *testing.T) {
 	srv := setupKeysServer(t)
 	h := srv.httpHandler
@@ -93,6 +95,12 @@ func TestKeys_CannotGrantMissingRoles(t *testing.T) {
 
 	rec = doJSON(t, h, http.MethodPut, "/api/v1/keys/"+created.ID, "keys-admin", `{"name":"ci","roles":["flows:write"]}`)
 	assert.Equal(t, http.StatusForbidden, rec.Code)
+
+	stronger, _, err := srv.config.Keys.Create(t.Context(), "deploy", []auth.Role{auth.RoleJobswrite}, nil, "admin")
+	require.NoError(t, err)
+	rec = doJSON(t, h, http.MethodPut, "/api/v1/keys/"+stronger.ID, "keys-admin", `{"name":"deploy","roles":[]}`)
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	assert.Equal(t, http.StatusForbidden, doJSON(t, h, http.MethodDelete, "/api/v1/keys/"+stronger.ID, "keys-admin", "").Code)
 }
 
 func TestKeys_InvalidInput(t *testing.T) {
