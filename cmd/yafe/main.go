@@ -943,16 +943,9 @@ var jobsEnqueueCmd = &cli.Command{
 		}
 
 		flowName := cmd.Args().First()
-		inputPairs := cmd.StringSlice(flagInput)
-
-		// Parse input key=value pairs
-		inputs := make(map[string]string)
-		for _, pair := range inputPairs {
-			key, value, found := strings.Cut(pair, "=")
-			if !found {
-				return cli.Exit(fmt.Errorf("invalid input format %q, expected key=value", pair), 1)
-			}
-			inputs[key] = value
+		inputs, err := parseInputs(cmd)
+		if err != nil {
+			return cli.Exit(err, 1)
 		}
 
 		jobID, err := c.EnqueueJob(ctx, flowName, inputs)
@@ -996,12 +989,7 @@ var jobsListCmd = &cli.Command{
 				fmt.Println("[]")
 				return nil
 			}
-			enc := json.NewEncoder(os.Stdout)
-			enc.SetIndent("", "  ")
-			if err := enc.Encode(jobs); err != nil {
-				return cli.Exit(fmt.Errorf("failed to encode jobs: %w", err), 1)
-			}
-			return nil
+			return printJSON(jobs)
 		}
 
 		// Human-readable table output
@@ -1050,12 +1038,7 @@ var jobsGetCmd = &cli.Command{
 		}
 
 		if cmd.Bool(flagRaw) {
-			enc := json.NewEncoder(os.Stdout)
-			enc.SetIndent("", "  ")
-			if err := enc.Encode(job); err != nil {
-				return cli.Exit(fmt.Errorf("failed to encode job: %w", err), 1)
-			}
-			return nil
+			return printJSON(job)
 		}
 
 		// Human-readable key-value output
@@ -1187,12 +1170,7 @@ var flowsListCmd = &cli.Command{
 				fmt.Println("[]")
 				return nil
 			}
-			enc := json.NewEncoder(os.Stdout)
-			enc.SetIndent("", "  ")
-			if err := enc.Encode(flows); err != nil {
-				return cli.Exit(fmt.Errorf("failed to encode flows: %w", err), 1)
-			}
-			return nil
+			return printJSON(flows)
 		}
 
 		// Human-readable table output
@@ -1340,12 +1318,7 @@ var schedulesListCmd = &cli.Command{
 				fmt.Println("[]")
 				return nil
 			}
-			enc := json.NewEncoder(os.Stdout)
-			enc.SetIndent("", "  ")
-			if err := enc.Encode(schedules); err != nil {
-				return cli.Exit(fmt.Errorf("failed to encode schedules: %w", err), 1)
-			}
-			return nil
+			return printJSON(schedules)
 		}
 
 		// Human-readable table output
@@ -1401,12 +1374,7 @@ var schedulesGetCmd = &cli.Command{
 		}
 
 		if cmd.Bool(flagRaw) {
-			enc := json.NewEncoder(os.Stdout)
-			enc.SetIndent("", "  ")
-			if err := enc.Encode(sched); err != nil {
-				return cli.Exit(fmt.Errorf("failed to encode schedule: %w", err), 1)
-			}
-			return nil
+			return printJSON(sched)
 		}
 
 		// Human-readable key-value output
@@ -1495,16 +1463,9 @@ var schedulesAddCmd = &cli.Command{
 		}
 
 		scheduleName := cmd.Args().First()
-		inputPairs := cmd.StringSlice(flagInput)
-
-		// Parse input key=value pairs
-		inputs := make(map[string]string)
-		for _, pair := range inputPairs {
-			key, value, found := strings.Cut(pair, "=")
-			if !found {
-				return cli.Exit(fmt.Errorf("invalid input format %q, expected key=value", pair), 1)
-			}
-			inputs[key] = value
+		inputs, err := parseInputs(cmd)
+		if err != nil {
+			return cli.Exit(err, 1)
 		}
 
 		var schedType, expression string
@@ -1603,14 +1564,9 @@ var schedulesUpdateCmd = &cli.Command{
 
 		inputs := existing.Inputs
 		if cmd.IsSet(flagInput) {
-			inputPairs := cmd.StringSlice(flagInput)
-			inputs = make(map[string]string)
-			for _, pair := range inputPairs {
-				key, value, found := strings.Cut(pair, "=")
-				if !found {
-					return cli.Exit(fmt.Errorf("invalid input format %q, expected key=value", pair), 1)
-				}
-				inputs[key] = value
+			var err error
+			if inputs, err = parseInputs(cmd); err != nil {
+				return cli.Exit(err, 1)
 			}
 		}
 
@@ -1838,4 +1794,27 @@ func lockDir(dir string) (*os.File, error) {
 		return nil, fmt.Errorf("another yafe daemon uses %s: %w", dir, err)
 	}
 	return f, nil
+}
+
+// parseInputs parses the key=value pairs of the input flag.
+func parseInputs(cmd *cli.Command) (map[string]string, error) {
+	inputs := make(map[string]string)
+	for _, pair := range cmd.StringSlice(flagInput) {
+		key, value, found := strings.Cut(pair, "=")
+		if !found {
+			return nil, fmt.Errorf("invalid input format %q, expected key=value", pair)
+		}
+		inputs[key] = value
+	}
+	return inputs, nil
+}
+
+// printJSON prints v as indented JSON, the output of --raw.
+func printJSON(v any) error {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(v); err != nil {
+		return cli.Exit(fmt.Errorf("failed to encode output: %w", err), 1)
+	}
+	return nil
 }
