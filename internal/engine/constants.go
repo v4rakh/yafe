@@ -22,6 +22,7 @@ const (
 // Tool constants
 const (
 	defaultRetries = 1
+	maxToolSize    = 1 << 30 // bytes of an extracted tool
 )
 
 // Shell step constants

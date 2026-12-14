@@ -349,7 +349,8 @@ func extractArchive(archive, url, destDir, toolName, binaryPath string) error {
 	return nil
 }
 
-// extractTar extracts binaryPath from a tar archive, compressed according to format.
+// extractTar extracts the regular file binaryPath from a tar archive, compressed according to format. Links and
+// directories would give an empty tool.
 func extractTar(archive, format, binaryPath, destPath string) error {
 	//gosec:disable G304 -- archive is temp file path
 	file, err := os.Open(archive)
@@ -380,13 +381,13 @@ func extractTar(archive, format, binaryPath, destPath string) error {
 		if err != nil {
 			return fmt.Errorf("%w: reading tar: %w", ErrToolExtract, err)
 		}
-		if matchesBinaryPath(header.Name, binaryPath) {
+		if header.Typeflag == tar.TypeReg && matchesBinaryPath(header.Name, binaryPath) {
 			return writeTool(destPath, tr)
 		}
 	}
 }
 
-// extractZip extracts binaryPath from a zip archive.
+// extractZip extracts the regular file binaryPath from a zip archive, see extractTar.
 func extractZip(archive, binaryPath, destPath string) error {
 	r, err := zip.OpenReader(archive)
 	if err != nil {
@@ -395,7 +396,7 @@ func extractZip(archive, binaryPath, destPath string) error {
 	defer r.Close() //nolint:errcheck
 
 	for _, f := range r.File {
-		if !matchesBinaryPath(f.Name, binaryPath) {
+		if !f.Mode().IsRegular() || !matchesBinaryPath(f.Name, binaryPath) {
 			continue
 		}
 		rc, err := f.Open()
@@ -414,14 +415,17 @@ func matchesBinaryPath(name, binaryPath string) bool {
 	return name == binaryPath || strings.HasSuffix(name, "/"+binaryPath)
 }
 
-// writeTool writes the extracted tool r to path, at most 1 GB against zip bombs.
+// writeTool writes the extracted tool r to path. It fails for tools larger than maxToolSize, against zip bombs.
 func writeTool(path string, r io.Reader) error {
 	//gosec:disable G304 -- path is the tools directory and the checked tool name
 	out, err := os.Create(path)
 	if err != nil {
 		return fmt.Errorf("%w: creating output file: %w", ErrToolExtract, err)
 	}
-	_, err = io.Copy(out, io.LimitReader(r, 1<<30))
+	n, err := io.Copy(out, io.LimitReader(r, maxToolSize+1))
+	if err == nil && n > maxToolSize {
+		err = fmt.Errorf("larger than %d bytes", int64(maxToolSize))
+	}
 	if closeErr := out.Close(); closeErr != nil && err == nil {
 		err = closeErr
 	}

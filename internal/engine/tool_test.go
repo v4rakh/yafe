@@ -656,6 +656,51 @@ func TestToolManager_ExtractTarGz(t *testing.T) {
 	}
 }
 
+func TestExtractArchive_SkipsLinksAndDirectories(t *testing.T) {
+	dir := t.TempDir()
+	content := "#!/bin/sh\necho real"
+
+	tarPath := filepath.Join(dir, "tool.tar")
+	f, err := os.Create(tarPath)
+	require.NoError(t, err)
+	tw := tar.NewWriter(f)
+	for _, hdr := range []*tar.Header{
+		{Name: "share/doc/mytool/", Typeflag: tar.TypeDir, Mode: 0755},
+		{Name: "bin/mytool", Typeflag: tar.TypeSymlink, Linkname: "mytool-1.0", Mode: 0755},
+		{Name: "libexec/mytool", Typeflag: tar.TypeReg, Mode: 0755, Size: int64(len(content))},
+	} {
+		require.NoError(t, tw.WriteHeader(hdr))
+	}
+	_, err = tw.Write([]byte(content))
+	require.NoError(t, err)
+	require.NoError(t, tw.Close())
+	require.NoError(t, f.Close())
+
+	zipPath := filepath.Join(dir, "tool.zip")
+	f, err = os.Create(zipPath)
+	require.NoError(t, err)
+	zw := zip.NewWriter(f)
+	link := &zip.FileHeader{Name: "bin/mytool"}
+	link.SetMode(os.ModeSymlink | 0755)
+	w, err := zw.CreateHeader(link)
+	require.NoError(t, err)
+	_, err = w.Write([]byte("mytool-1.0"))
+	require.NoError(t, err)
+	w, err = zw.Create("libexec/mytool")
+	require.NoError(t, err)
+	_, err = w.Write([]byte(content))
+	require.NoError(t, err)
+	require.NoError(t, zw.Close())
+	require.NoError(t, f.Close())
+
+	for archive, url := range map[string]string{tarPath: "https://example.com/tool.tar", zipPath: "https://example.com/tool.zip"} {
+		require.NoError(t, extractArchive(archive, url, dir, "mytool", "mytool"), url)
+		data, err := os.ReadFile(filepath.Join(dir, "mytool"))
+		require.NoError(t, err)
+		assert.Equal(t, content, string(data), url)
+	}
+}
+
 func TestToolManager_ExtractZip(t *testing.T) {
 	tmpDir := t.TempDir()
 	archivePath := filepath.Join(tmpDir, "test.zip")
