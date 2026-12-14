@@ -219,6 +219,7 @@ var jobsCmd = &cli.Command{
 		jobsEnqueueCmd,
 		jobsGetCmd,
 		jobsLogsCmd,
+		jobsCancelCmd,
 		jobsDequeueCmd,
 	},
 }
@@ -1043,6 +1044,30 @@ var jobsLogsCmd = &cli.Command{
 		}
 
 		fmt.Print(logs)
+		return nil
+	},
+}
+
+var jobsCancelCmd = &cli.Command{
+	Name:      "cancel",
+	Usage:     "cancel a pending or running job by ID, it is then marked as failed",
+	ArgsUsage: "<job-id>",
+	Action: func(ctx context.Context, cmd *cli.Command) error {
+		if !cmd.Args().Present() {
+			return cli.Exit(errors.New("job ID required"), 1)
+		}
+
+		c, err := newClient(cmd)
+		if err != nil {
+			return cli.Exit(err, 1)
+		}
+
+		jobID := cmd.Args().First()
+		if err := c.CancelJob(ctx, jobID); err != nil {
+			return cli.Exit(fmt.Errorf("failed to cancel job: %w", err), 1)
+		}
+
+		fmt.Printf("Job canceled: %s\n", jobID)
 		return nil
 	},
 }

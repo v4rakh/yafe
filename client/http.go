@@ -244,6 +244,26 @@ func (c *Client) DeleteJob(ctx context.Context, id string) error {
 	return nil
 }
 
+// CancelJob cancels a pending or running job. A running job is marked as failed once it has stopped.
+func (c *Client) CancelJob(ctx context.Context, id string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v1/jobs/"+url.PathEscape(id)+"/cancel", nil)
+	if err != nil {
+		return err
+	}
+
+	resp, err := c.do(req)
+	if err != nil {
+		return c.wrapConnectionError(err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusAccepted {
+		return c.parseError(resp)
+	}
+
+	return nil
+}
+
 // ListFlows returns all flow names.
 func (c *Client) ListFlows(ctx context.Context) ([]string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/api/v1/flows", nil)

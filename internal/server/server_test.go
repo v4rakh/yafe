@@ -463,6 +463,33 @@ func TestServerIntegration_Jobs(t *testing.T) {
 
 		assert.Equal(t, http.StatusNotFound, rec.Code)
 	})
+
+	t.Run("cancel and delete", func(t *testing.T) {
+		srv := setupTestServer(t)
+		addFlow(t, srv, "myflow", "runs-on: host\nsteps:\n  - cmd: echo test\n    kind: shell")
+		send := func(method, path string) int {
+			rec := httptest.NewRecorder()
+			srv.socketHandler.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+			return rec.Code
+		}
+
+		pending, err := srv.queue.Enqueue(t.Context(), "myflow", nil)
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusAccepted, send(http.MethodPost, "/api/v1/jobs/"+pending.ID+"/cancel"))
+		_, status, err := srv.queue.GetJob(t.Context(), pending.ID)
+		require.NoError(t, err)
+		assert.Equal(t, queue.JobStatusFailed, status)
+		assert.Equal(t, http.StatusConflict, send(http.MethodPost, "/api/v1/jobs/"+pending.ID+"/cancel"))
+
+		_, err = srv.queue.Enqueue(t.Context(), "myflow", nil)
+		require.NoError(t, err)
+		running, err := srv.queue.Dequeue(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusConflict, send(http.MethodDelete, "/api/v1/jobs/"+running.ID))
+		assert.Equal(t, http.StatusAccepted, send(http.MethodPost, "/api/v1/jobs/"+running.ID+"/cancel"))
+
+		assert.Equal(t, http.StatusNotFound, send(http.MethodPost, "/api/v1/jobs/nonexistent/cancel"))
+	})
 }
 
 func TestServerIntegration_Auth(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 	"time"
 
 	"git.myservermanager.com/varakh/yafe/internal/registry"
@@ -16,7 +17,14 @@ import (
 
 var (
 	ErrJobNotFound = errors.New("job not found")
+	ErrJobRunning  = errors.New("job is running")
+	ErrJobFinished = errors.New("job already finished")
+	// ErrJobCanceled is the cause of a running job's context when it is canceled.
+	ErrJobCanceled = errors.New("job canceled")
 )
+
+// msgCanceled is stored on canceled jobs.
+const msgCanceled = "canceled"
 
 type Job struct {
 	ID        string            `json:"id"`
@@ -42,7 +50,12 @@ type Queue interface {
 	MarkFailed(ctx context.Context, job *Job, exitCode int, errMsg string) error
 	ListJobs(ctx context.Context, status JobStatus) ([]*Job, error)
 	GetJob(ctx context.Context, jobID string) (*Job, JobStatus, error)
+	// DeleteJob removes a job which isn't running, and its log.
 	DeleteJob(ctx context.Context, jobID string) error
+	// CancelJob fails a pending job, or cancels a running one, which the worker then marks as failed.
+	CancelJob(ctx context.Context, jobID string) error
+	// TrackRunning lets CancelJob cancel a running job until the returned function is called.
+	TrackRunning(jobID string, cancel context.CancelCauseFunc) (untrack func())
 	RunCleanup(ctx context.Context) (int, error)
 	// FailInterrupted marks all running jobs as failed. Call it only before any worker claims jobs.
 	FailInterrupted(ctx context.Context) (int, error)
@@ -56,6 +69,11 @@ type JobQueue struct {
 	store    JobStore
 	registry registry.FlowRegistry
 	cleanup  CleanupConfig
+
+	mu      sync.Mutex
+	running map[string]context.CancelCauseFunc
+	// canceled holds running jobs canceled before the worker tracked them
+	canceled map[string]bool
 }
 
 // New creates a queue that keeps its jobs in store.
@@ -64,6 +82,8 @@ func New(store JobStore, reg registry.FlowRegistry, cleanup CleanupConfig) *JobQ
 		store:    store,
 		registry: reg,
 		cleanup:  cleanup,
+		running:  make(map[string]context.CancelCauseFunc),
+		canceled: make(map[string]bool),
 	}
 }
 
@@ -126,7 +146,59 @@ func (q *JobQueue) DeleteJob(ctx context.Context, jobID string) error {
 	if err != nil {
 		return err
 	}
+	// Deleting it wouldn't stop it
+	if status == JobStatusRunning {
+		return ErrJobRunning
+	}
 	return q.store.Delete(ctx, job, status)
+}
+
+func (q *JobQueue) CancelJob(ctx context.Context, jobID string) error {
+	job, status, err := q.store.Get(ctx, jobID)
+	if err != nil {
+		return err
+	}
+
+	switch status {
+	case JobStatusPending:
+		now := time.Now().UTC()
+		job.EndedAt = &now
+		job.Error = msgCanceled
+		err := q.store.Move(ctx, job, JobStatusPending, JobStatusFailed)
+		if errors.Is(err, ErrJobNotFound) {
+			// Claimed or deleted meanwhile, a job never returns to pending
+			return q.CancelJob(ctx, jobID)
+		}
+		return err
+	case JobStatusRunning:
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		if cancel, ok := q.running[jobID]; ok {
+			cancel(ErrJobCanceled)
+		} else {
+			q.canceled[jobID] = true
+		}
+		return nil
+	case JobStatusDone, JobStatusFailed:
+		return ErrJobFinished
+	default:
+		return fmt.Errorf("unknown job status %q", status)
+	}
+}
+
+func (q *JobQueue) TrackRunning(jobID string, cancel context.CancelCauseFunc) func() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.canceled[jobID] {
+		delete(q.canceled, jobID)
+		cancel(ErrJobCanceled)
+	}
+	q.running[jobID] = cancel
+	return func() {
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		delete(q.running, jobID)
+	}
 }
 
 // generateJobID creates a random job identifier.

@@ -472,7 +472,7 @@ paths:
 
     delete:
       summary: Delete a job
-      description: Deletes a job from the queue regardless of its current status
+      description: Deletes a pending, done or failed job and its logs. A running job must be canceled first.
       operationId: deleteJob
       tags:
         - Jobs
@@ -494,6 +494,56 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Job not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Job is running
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/jobs/{id}/cancel:
+    post:
+      summary: Cancel a job
+      description: >-
+        Marks a pending job as failed with the error "canceled". A running job is stopped and marked the same way
+        once it has stopped, so its status may still be running right after this call.
+      operationId: cancelJob
+      tags:
+        - Jobs
+      parameters:
+        - name: id
+          in: path
+          description: Job ID
+          required: true
+          schema:
+            type: string
+      responses:
+        '202':
+          description: Job canceled, or stopping if it was running
+        '400':
+          description: Job ID is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Job not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Job already finished
           content:
             application/json:
               schema:

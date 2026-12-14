@@ -198,9 +198,29 @@ export interface paths {
 		post?: never;
 		/**
 		 * Delete a job
-		 * @description Deletes a job from the queue regardless of its current status
+		 * @description Deletes a pending, done or failed job and its logs. A running job must be canceled first.
 		 */
 		delete: operations['deleteJob'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/jobs/{id}/cancel': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Cancel a job
+		 * @description Marks a pending job as failed with the error "canceled". A running job is stopped and marked the same way once it has stopped, so its status may still be running right after this call.
+		 */
+		post: operations['cancelJob'];
+		delete?: never;
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -1364,6 +1384,72 @@ export interface operations {
 			};
 			/** @description Job not found */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+			/** @description Job is running */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+			/** @description Internal server error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+		};
+	};
+	cancelJob: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Job ID */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Job canceled, or stopping if it was running */
+			202: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Job ID is required */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+			/** @description Job not found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+			/** @description Job already finished */
+			409: {
 				headers: {
 					[name: string]: unknown;
 				};

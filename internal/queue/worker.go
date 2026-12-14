@@ -2,6 +2,7 @@ package queue
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"sync"
@@ -157,6 +158,11 @@ func (w *Worker) processNext(ctx context.Context) (bool, error) {
 		Str("flow", job.Flow).
 		Msg("Processing job")
 
+	// Deferred after the job is marked, so it can be canceled until then
+	jobCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	defer w.queue.TrackRunning(job.ID, cancel)()
+
 	data, err := w.registry.Get(storeCtx, job.Flow)
 	if err != nil {
 		log.Error().Err(err).Str("job_id", job.ID).Msg("Failed to read flow")
@@ -192,7 +198,11 @@ func (w *Worker) processNext(ctx context.Context) (bool, error) {
 		opts = append(opts, engine.WithStoredSecrets(stored))
 	}
 
-	if err := w.engine.Run(ctx, flow, opts...); err != nil {
+	if err := w.engine.Run(jobCtx, flow, opts...); err != nil {
+		if errors.Is(context.Cause(jobCtx), ErrJobCanceled) {
+			log.Info().Str("job_id", job.ID).Msg("Job canceled")
+			return true, w.queue.MarkFailed(storeCtx, job, 1, msgCanceled)
+		}
 		log.Error().Err(err).Str("job_id", job.ID).Msg("Flow execution failed")
 		return true, w.queue.MarkFailed(storeCtx, job, 1, err.Error())
 	}

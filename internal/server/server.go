@@ -128,6 +128,8 @@ func (s *Server) buildHandler(authenticator auth.Authenticator, tokens auth.Toke
 		auth.RequireRole(auth.RoleJobsread)(http.HandlerFunc(s.handleGetJobLogs)))
 	apiMux.Handle("DELETE /api/v1/jobs/{id}",
 		auth.RequireRole(auth.RoleJobswrite)(http.HandlerFunc(s.handleDequeue)))
+	apiMux.Handle("POST /api/v1/jobs/{id}/cancel",
+		auth.RequireRole(auth.RoleJobswrite)(http.HandlerFunc(s.handleCancelJob)))
 
 	// Flows endpoints
 	apiMux.Handle("GET /api/v1/flows",
@@ -565,17 +567,45 @@ func (s *Server) handleDequeue(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.queue.DeleteJob(r.Context(), jobID); err != nil {
-		if errors.Is(err, queue.ErrJobNotFound) {
+		switch {
+		case errors.Is(err, queue.ErrJobNotFound):
 			s.writeError(w, http.StatusNotFound, "job not found")
-			return
+		case errors.Is(err, queue.ErrJobRunning):
+			s.writeError(w, http.StatusConflict, "job is running, cancel it first")
+		default:
+			log.Error().Err(err).Msg("Failed to delete job")
+			s.writeError(w, http.StatusInternalServerError, "failed to delete job")
 		}
-		log.Error().Err(err).Msg("Failed to delete job")
-		s.writeError(w, http.StatusInternalServerError, "failed to delete job")
 		return
 	}
 
 	log.Info().Str("job_id", jobID).Msg("Job deleted")
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleCancelJob(w http.ResponseWriter, r *http.Request) {
+	jobID := r.PathValue("id")
+	if jobID == "" {
+		s.writeError(w, http.StatusBadRequest, "job id is required")
+		return
+	}
+
+	if err := s.queue.CancelJob(r.Context(), jobID); err != nil {
+		switch {
+		case errors.Is(err, queue.ErrJobNotFound):
+			s.writeError(w, http.StatusNotFound, "job not found")
+		case errors.Is(err, queue.ErrJobFinished):
+			s.writeError(w, http.StatusConflict, "job already finished")
+		default:
+			log.Error().Err(err).Msg("Failed to cancel job")
+			s.writeError(w, http.StatusInternalServerError, "failed to cancel job")
+		}
+		return
+	}
+
+	log.Info().Str("job_id", jobID).Msg("Job cancel requested")
+	// A running job stops and is marked as failed afterwards
+	w.WriteHeader(http.StatusAccepted)
 }
 
 // readJSON decodes the request body, or writes an error response and returns false.

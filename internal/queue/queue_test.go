@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"sync"
@@ -386,7 +387,7 @@ func TestFileQueue_DeleteJob(t *testing.T) {
 		assert.ErrorIs(t, err, ErrJobNotFound)
 	})
 
-	t.Run("deletes running job", func(t *testing.T) {
+	t.Run("refuses running job", func(t *testing.T) {
 		q, reg := setupTestQueue(t)
 		addTestFlow(t, reg, "myflow")
 
@@ -395,9 +396,10 @@ func TestFileQueue_DeleteJob(t *testing.T) {
 
 		err := q.DeleteJob(t.Context(), job.ID)
 
+		require.ErrorIs(t, err, ErrJobRunning)
+		_, status, err := q.GetJob(t.Context(), job.ID)
 		require.NoError(t, err)
-		_, _, err = q.GetJob(t.Context(), job.ID)
-		assert.ErrorIs(t, err, ErrJobNotFound)
+		assert.Equal(t, JobStatusRunning, status)
 	})
 
 	t.Run("deleted running job does not reappear when finished", func(t *testing.T) {
@@ -406,7 +408,7 @@ func TestFileQueue_DeleteJob(t *testing.T) {
 
 		_, _ = q.Enqueue(t.Context(), "myflow", nil)
 		job, _ := q.Dequeue(t.Context())
-		require.NoError(t, q.DeleteJob(t.Context(), job.ID))
+		require.NoError(t, q.store.Delete(t.Context(), job, JobStatusRunning))
 
 		err := q.MarkDone(t.Context(), job, 0)
 
@@ -667,7 +669,7 @@ func TestFileQueue_DeleteJob_ConcurrentMarkDone(t *testing.T) {
 
 		var wg sync.WaitGroup
 		var deleteErr error
-		wg.Go(func() { deleteErr = q.DeleteJob(t.Context(), job.ID) })
+		wg.Go(func() { deleteErr = q.store.Delete(t.Context(), job, JobStatusRunning) })
 		wg.Go(func() { _ = q.MarkDone(t.Context(), job, 0) })
 		wg.Wait()
 
@@ -677,6 +679,67 @@ func TestFileQueue_DeleteJob_ConcurrentMarkDone(t *testing.T) {
 			require.ErrorIs(t, err, ErrJobNotFound, "deleted job %s reappeared", job.ID)
 		}
 	}
+}
+
+func TestFileQueue_CancelJob(t *testing.T) {
+	t.Run("fails pending job", func(t *testing.T) {
+		q, reg := setupTestQueue(t)
+		addTestFlow(t, reg, "myflow")
+		job, _ := q.Enqueue(t.Context(), "myflow", nil)
+
+		require.NoError(t, q.CancelJob(t.Context(), job.ID))
+
+		got, status, err := q.GetJob(t.Context(), job.ID)
+		require.NoError(t, err)
+		assert.Equal(t, JobStatusFailed, status)
+		assert.Equal(t, msgCanceled, got.Error)
+		assert.NotNil(t, got.EndedAt)
+		next, err := q.Dequeue(t.Context())
+		require.NoError(t, err)
+		assert.Nil(t, next)
+	})
+
+	t.Run("cancels tracked running job", func(t *testing.T) {
+		q, reg := setupTestQueue(t)
+		addTestFlow(t, reg, "myflow")
+		_, _ = q.Enqueue(t.Context(), "myflow", nil)
+		job, _ := q.Dequeue(t.Context())
+		ctx, cancel := context.WithCancelCause(t.Context())
+		defer q.TrackRunning(job.ID, cancel)()
+
+		require.NoError(t, q.CancelJob(t.Context(), job.ID))
+
+		assert.ErrorIs(t, context.Cause(ctx), ErrJobCanceled)
+	})
+
+	t.Run("cancels running job tracked afterwards", func(t *testing.T) {
+		q, reg := setupTestQueue(t)
+		addTestFlow(t, reg, "myflow")
+		_, _ = q.Enqueue(t.Context(), "myflow", nil)
+		job, _ := q.Dequeue(t.Context())
+
+		require.NoError(t, q.CancelJob(t.Context(), job.ID))
+
+		ctx, cancel := context.WithCancelCause(t.Context())
+		defer q.TrackRunning(job.ID, cancel)()
+		assert.ErrorIs(t, context.Cause(ctx), ErrJobCanceled)
+	})
+
+	t.Run("refuses finished job", func(t *testing.T) {
+		q, reg := setupTestQueue(t)
+		addTestFlow(t, reg, "myflow")
+		_, _ = q.Enqueue(t.Context(), "myflow", nil)
+		job, _ := q.Dequeue(t.Context())
+		require.NoError(t, q.MarkDone(t.Context(), job, 0))
+
+		assert.ErrorIs(t, q.CancelJob(t.Context(), job.ID), ErrJobFinished)
+	})
+
+	t.Run("returns error for nonexistent job", func(t *testing.T) {
+		q, _ := setupTestQueue(t)
+
+		assert.ErrorIs(t, q.CancelJob(t.Context(), "nonexistent"), ErrJobNotFound)
+	})
 }
 
 func TestFileQueue_FailInterrupted(t *testing.T) {

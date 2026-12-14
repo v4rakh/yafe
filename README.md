@@ -146,7 +146,8 @@ yafe jobs enqueue my-flow -i key=value   # Queue a job with inputs
 yafe jobs list                           # List all jobs
 yafe jobs list -s pending -s running     # Filter by status
 yafe jobs get <job-id>                   # Show job details
-yafe jobs dequeue <job-id>               # Delete a job
+yafe jobs cancel <job-id>                # Stop a pending or running job, marking it as failed
+yafe jobs dequeue <job-id>               # Delete a job which is not running
 ```
 
 **Managing schedules:**
@@ -214,7 +215,7 @@ yafe may use a half-written file for up to 5 seconds.
 | Role              | Permissions                                      |
 | ----------------- | ------------------------------------------------ |
 | `jobs:read`       | List jobs, get a job's details                   |
-| `jobs:write`      | Enqueue and dequeue jobs                         |
+| `jobs:write`      | Enqueue, cancel and dequeue jobs                 |
 | `flows:read`      | List flows, get a flow's details                 |
 | `flows:write`     | Add (or overwrite) a flow and delete a flow      |
 | `schedules:read`  | List schedules, get a schedule's details         |
