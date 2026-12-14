@@ -827,6 +827,8 @@ func TestIsArchiveURL(t *testing.T) {
 		{"https://example.com/tool", false},
 		{"https://example.com/tool.exe", false},
 		{"https://example.com/tool.bin", false},
+		{"https://example.com/tool.tar.gz?token=abc", true},
+		{"https://example.com/tool?name=x.zip", false},
 	}
 
 	for _, tt := range tests {

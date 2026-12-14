@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -435,9 +436,13 @@ func writeTool(path string, r io.Reader) error {
 	return nil
 }
 
-// archiveFormat returns the file extension of the archive at url, or "" if it is none.
-func archiveFormat(url string) string {
-	lower := strings.ToLower(url)
+// archiveFormat returns the file extension of the archive at rawURL, or "" if it is none. It ignores query strings,
+// such as tokens, which come after the file name.
+func archiveFormat(rawURL string) string {
+	if parsed, err := url.Parse(rawURL); err == nil {
+		rawURL = parsed.Path
+	}
+	lower := strings.ToLower(rawURL)
 	for _, format := range []string{".tar.gz", ".tgz", ".tar.bz2", ".tar", ".zip"} {
 		if strings.HasSuffix(lower, format) {
 			return format
