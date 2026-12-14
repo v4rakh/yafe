@@ -585,6 +585,31 @@ func TestToolManager_DownloadTimeout(t *testing.T) {
 	}
 }
 
+func TestToolManager_DownloadCanceled(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+
+	tm := NewToolManager(filepath.Join(t.TempDir(), "_tools"))
+	if err := tm.Initialize(); err != nil {
+		t.Fatalf("failed to initialize: %v", err)
+	}
+
+	// A canceled job stops the download and does not retry it
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	err := tm.Resolve(ctx, []ToolDeclaration{{Name: "mytool", URL: server.URL + "/mytool", Retries: 5}})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected the download to stop with the context, got %v", err)
+	}
+	if n := requests.Load(); n != 1 {
+		t.Errorf("expected 1 attempt, got %d", n)
+	}
+}
+
 func TestToolManager_DownloadWithRetries(t *testing.T) {
 	callCount := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
