@@ -1,5 +1,6 @@
 ### Go ###
 bin/
+/yafe
 coverage/
 *.test
 *.out
