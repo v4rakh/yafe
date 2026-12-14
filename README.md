@@ -354,7 +354,7 @@ export YAFE_API_KEY=mysecretkey
 yafe jobs list
 
 # Via flag
-yafe --api-key mysecretkey jobs list
+yafe jobs list --api-key mysecretkey
 ```
 
 ### Secret Store
