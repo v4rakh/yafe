@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/rs/zerolog/log"
 )
@@ -27,6 +28,7 @@ type ShellStep struct {
 	Env     []string            `yaml:"env,omitempty"`     // environment variables
 	Outputs []StepOutput        `yaml:"outputs,omitempty"` // declared outputs
 	Secrets []SecretDeclaration `yaml:"secrets,omitempty"` // step-level secrets
+	Timeout time.Duration       `yaml:"timeout,omitempty"` // 0 = no limit, besides Engine.StepTimeout
 }
 
 // Kind returns the kind
@@ -47,6 +49,11 @@ func (s *ShellStep) GetOutputs() []StepOutput {
 // GetSecrets returns the step secrets.
 func (s *ShellStep) GetSecrets() []SecretDeclaration {
 	return s.Secrets
+}
+
+// GetTimeout returns how long the step may run, 0 = no limit.
+func (s *ShellStep) GetTimeout() time.Duration {
+	return s.Timeout
 }
 
 // EnsureDefaults injects proper defaults into ShellStep struct.

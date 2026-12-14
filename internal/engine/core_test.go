@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -586,4 +587,64 @@ steps:
     cmd: echo hi
 `))
 	require.ErrorIs(t, err, ErrSecretSourceConflict)
+}
+
+func TestEngine_LoadBytes_Timeout(t *testing.T) {
+	e := NewEngine()
+	flow, err := e.LoadBytes([]byte("runs-on: host\nsteps:\n  - kind: shell\n    cmd: echo\n    timeout: 15m\n"))
+	require.NoError(t, err)
+	assert.Equal(t, 15*time.Minute, flow.Steps[0].GetTimeout())
+
+	for _, timeout := range []string{"-1m", "90", "soon"} {
+		_, err := e.LoadBytes([]byte("runs-on: host\nsteps:\n  - kind: shell\n    cmd: echo\n    timeout: " + timeout + "\n"))
+		assert.Error(t, err, timeout)
+	}
+}
+
+func TestStepTimeout(t *testing.T) {
+	tests := []struct {
+		own, limit, want time.Duration
+		limited          bool
+	}{
+		{0, 0, 0, false},
+		{time.Minute, 0, time.Minute, false},
+		{0, time.Hour, time.Hour, true},
+		{time.Minute, time.Hour, time.Minute, false},
+		{2 * time.Hour, time.Hour, time.Hour, true},
+	}
+	for _, tt := range tests {
+		got, limited := stepTimeout(tt.own, tt.limit)
+		assert.Equal(t, tt.want, got, "own %s, limit %s", tt.own, tt.limit)
+		assert.Equal(t, tt.limited, limited, "own %s, limit %s", tt.own, tt.limit)
+	}
+}
+
+func TestEngine_Run_StepTimeout(t *testing.T) {
+	flowYAML := []byte("runs-on: host\nsteps:\n  - kind: shell\n    cmd: sleep 30\n    timeout: 200ms\n")
+
+	t.Run("own timeout", func(t *testing.T) {
+		e := NewEngine()
+		flow, err := e.LoadBytes(flowYAML)
+		require.NoError(t, err)
+
+		start := time.Now()
+		err = e.Run(t.Context(), flow)
+
+		require.ErrorIs(t, err, ErrStepExecution)
+		assert.Contains(t, err.Error(), "timed out after 200ms")
+		assert.NotContains(t, err.Error(), "limit")
+		assert.Less(t, time.Since(start), 10*time.Second)
+	})
+
+	t.Run("yafe's limit is shorter", func(t *testing.T) {
+		e := NewEngine()
+		e.StepTimeout = 100 * time.Millisecond
+		flow, err := e.LoadBytes(flowYAML)
+		require.NoError(t, err)
+
+		err = e.Run(t.Context(), flow)
+
+		require.ErrorIs(t, err, ErrStepExecution)
+		assert.Contains(t, err.Error(), "timed out after 100ms, yafe's limit for steps")
+	})
 }

@@ -4,10 +4,12 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/rs/zerolog/log"
 )
@@ -51,6 +53,7 @@ type Step interface {
 	GetName() string
 	GetOutputs() []StepOutput
 	GetSecrets() []SecretDeclaration
+	GetTimeout() time.Duration
 	// ResolveTemplates returns a copy of the step with templates resolved.
 	ResolveTemplates(state *StateManager, secrets *SecretManager) (Step, error)
 }
@@ -98,6 +101,8 @@ type Engine struct {
 	StepEnv []string
 	// Sandbox restricts the steps of jobs (runs with WithLogWriter), nil = no sandbox.
 	Sandbox *Sandbox
+	// StepTimeout limits every step, also those with a longer timeout of their own, 0 = no limit.
+	StepTimeout time.Duration
 }
 
 // NewEngine creates a new engine which passes DefaultStepEnv to steps.
@@ -237,7 +242,14 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 		}
 
 		log.Debug().Msgf("Executing step %d/%d", i+1, len(flow.Steps))
-		if err = resolvedStep.Execute(ctx, runID, state); err != nil {
+		timeout, limited := stepTimeout(step.GetTimeout(), e.StepTimeout)
+		if err = executeStep(ctx, resolvedStep, timeout, runID, state); err != nil {
+			if errors.Is(err, errStepTimeout) {
+				if limited {
+					return fmt.Errorf("%w: at step %d: timed out after %s, yafe's limit for steps", ErrStepExecution, i+1, timeout)
+				}
+				return fmt.Errorf("%w: at step %d: timed out after %s", ErrStepExecution, i+1, timeout)
+			}
 			return fmt.Errorf("%w: at step %d: %s", ErrStepExecution, i+1, stepSecrets.Mask(err.Error()))
 		}
 
@@ -249,6 +261,30 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 
 	log.Debug().Msg("Flow execution completed")
 	return nil
+}
+
+var errStepTimeout = errors.New("step timed out")
+
+// stepTimeout returns the shorter of the step's own timeout and yafe's limit, ignoring 0, and whether the limit won.
+func stepTimeout(own, limit time.Duration) (time.Duration, bool) {
+	if limit > 0 && (own == 0 || own > limit) {
+		return limit, true
+	}
+	return own, false
+}
+
+// executeStep runs step, stopping it after timeout unless it is 0.
+func executeStep(ctx context.Context, step Step, timeout time.Duration, runID string, state *StateManager) error {
+	if timeout <= 0 {
+		return step.Execute(ctx, runID, state)
+	}
+	stepCtx, cancel := context.WithTimeoutCause(ctx, timeout, errStepTimeout)
+	defer cancel()
+	err := step.Execute(stepCtx, runID, state)
+	if err != nil && errors.Is(context.Cause(stepCtx), errStepTimeout) {
+		return errStepTimeout
+	}
+	return err
 }
 
 // allowedEnv returns the variables of yafe's environment which are named in names.

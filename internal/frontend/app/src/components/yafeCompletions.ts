@@ -20,7 +20,8 @@ const stepCompletions: CompletionItem[] = [
 	{ label: 'shell', info: 'Shell to use: bash, sh, or zsh' },
 	{ label: 'env', info: 'Environment variables for this step' },
 	{ label: 'outputs', info: 'Output declarations for this step' },
-	{ label: 'secrets', info: 'Secrets to inject into this step' }
+	{ label: 'secrets', info: 'Secrets to inject into this step' },
+	{ label: 'timeout', info: 'Longest time the step may run, e.g. 15m' }
 ];
 
 const outputCompletions: CompletionItem[] = [

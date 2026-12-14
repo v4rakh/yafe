@@ -88,6 +88,7 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 | `YAFE_STEP_SANDBOX`                | Restrict the files steps can access, see [step sandbox](#step-sandbox)                  | `false`                |
 | `YAFE_STEP_SANDBOX_PATHS`          | Directories sandboxed steps can read and execute (comma-separated)                      | see below              |
 | `YAFE_STEP_SANDBOX_RW_PATHS`       | Directories sandboxed steps can also write (comma-separated)                            | -                      |
+| `YAFE_STEP_TIMEOUT`                | Longest time a step may run, also if its own `timeout` is longer, `0` turns it off      | `0`                    |
 | `YAFE_SCHEDULES_DIR`               | Schedules directory                                                                     | `/data/schedules`      |
 | `YAFE_AUTH_USER`                   | Single user name                                                                        | -                      |
 | `YAFE_AUTH_KEY`                    | Single user bcrypt-hashed key                                                           | -                      |
@@ -575,6 +576,10 @@ on each run unless `state-dir` is kept. The container image only runs statically
 | `env`     | `array[string]`            | No       | `[]`    | Environment variables in `KEY=value` format           |
 | `outputs` | `array[StepOutput]`        | No       | `[]`    | Declared outputs to capture after execution           |
 | `secrets` | `array[SecretDeclaration]` | No       | `[]`    | Step-level secrets (override flow-level if same name) |
+| `timeout` | `string`                   | No       | -       | Longest time the step may run, e.g. `15m` or `2h`     |
+
+A step which runs longer than its `timeout` is stopped, and the flow fails. `YAFE_STEP_TIMEOUT` (or `--step-timeout` for
+`serve` and `run`) limits every step, also those with a longer `timeout`.
 
 **Background processes:** A step does not wait for processes it leaves running in the background (`my-command &`), so later
 steps can use them. Use `wait` if they must finish first, see [the example](_doc/examples/15_background_process.yaml).

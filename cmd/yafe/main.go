@@ -50,6 +50,7 @@ const (
 	flagStepSandbox        = "step-sandbox"
 	flagStepSandboxPaths   = "step-sandbox-paths"
 	flagStepSandboxRWPaths = "step-sandbox-rw-paths"
+	flagStepTimeout        = "step-timeout"
 	flagSocket             = "socket"
 	flagSocketFile         = "socket-file"
 	flagHTTP               = "http"
@@ -131,6 +132,7 @@ const (
 	envStepSandbox          = "YAFE_STEP_SANDBOX"
 	envStepSandboxPaths     = "YAFE_STEP_SANDBOX_PATHS"
 	envStepSandboxRWPaths   = "YAFE_STEP_SANDBOX_RW_PATHS"
+	envStepTimeout          = "YAFE_STEP_TIMEOUT"
 	envAuthUser             = "YAFE_AUTH_USER"
 	envAuthKey              = "YAFE_AUTH_KEY"
 	envAuthRole             = "YAFE_AUTH_ROLE"
@@ -260,6 +262,13 @@ var stepEnvFlag = &cli.StringSliceFlag{
 	Sources: cli.EnvVars(envStepEnv),
 }
 
+// stepTimeoutFlag is shared by run and serve.
+var stepTimeoutFlag = &cli.DurationFlag{
+	Name:    flagStepTimeout,
+	Usage:   "longest time a step may run, also if its own timeout is longer, 0 = no limit",
+	Sources: cli.EnvVars(envStepTimeout),
+}
+
 // The step sandbox flags are shared by run and serve.
 var (
 	stepSandboxFlag = &cli.BoolFlag{
@@ -306,7 +315,7 @@ func setStepSandbox(cmd *cli.Command, e *engine.Engine, forbidden ...string) err
 var runCmd = &cli.Command{
 	Name:  "run",
 	Usage: "run /path/to/flow.yaml directly",
-	Flags: []cli.Flag{stepEnvFlag, stepSandboxFlag, stepSandboxPathsFlag, stepSandboxRWPathsFlag},
+	Flags: []cli.Flag{stepEnvFlag, stepTimeoutFlag, stepSandboxFlag, stepSandboxPathsFlag, stepSandboxRWPathsFlag},
 	Action: func(ctx context.Context, cmd *cli.Command) error {
 		if !cmd.Args().Present() || cmd.Args().Len() < 1 {
 			return cli.Exit(errors.New("args required - try 'run help'"), 1)
@@ -315,6 +324,7 @@ var runCmd = &cli.Command{
 		engine.ConfigureLogger(ctx)
 		e := engine.NewEngine()
 		e.StepEnv = cmd.StringSlice(flagStepEnv)
+		e.StepTimeout = cmd.Duration(flagStepTimeout)
 
 		if err := setStepSandbox(cmd, e); err != nil {
 			return cli.Exit(err, 1)
@@ -418,6 +428,7 @@ var serveCmd = &cli.Command{
 			Sources: cli.EnvVars(envWorkers),
 		},
 		stepEnvFlag,
+		stepTimeoutFlag,
 		stepSandboxFlag,
 		stepSandboxPathsFlag,
 		stepSandboxRWPathsFlag,
@@ -779,6 +790,7 @@ var serveCmd = &cli.Command{
 		}
 		e := engine.NewEngine()
 		e.StepEnv = cmd.StringSlice(flagStepEnv)
+		e.StepTimeout = cmd.Duration(flagStepTimeout)
 		forbidden := []string{queueDir, flowsDir, schedulesDir, keysFile, secretsFile}
 		if authFile != "" {
 			forbidden = append(forbidden, authFile)

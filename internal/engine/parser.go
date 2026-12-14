@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -37,6 +38,7 @@ type rawStep struct {
 	Env     []string            `yaml:"env"`
 	Outputs []StepOutput        `yaml:"outputs"`
 	Secrets []SecretDeclaration `yaml:"secrets"`
+	Timeout time.Duration       `yaml:"timeout"`
 }
 
 // ParseFlow parses YAML data into a Flow struct.
@@ -115,6 +117,10 @@ func convertRawStep(index int, raw *rawStep) (Step, error) {
 		return nil, fmt.Errorf("step %d: missing kind field", index)
 	}
 
+	if raw.Timeout < 0 {
+		return nil, fmt.Errorf("step %d: timeout must not be negative", index)
+	}
+
 	switch StepKind(raw.Kind) {
 	case StepKindShell:
 		step := &ShellStep{
@@ -124,6 +130,7 @@ func convertRawStep(index int, raw *rawStep) (Step, error) {
 			Env:     raw.Env,
 			Outputs: raw.Outputs,
 			Secrets: raw.Secrets,
+			Timeout: raw.Timeout,
 		}
 		step.EnsureDefaults()
 		return step, nil
