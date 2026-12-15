@@ -41,7 +41,7 @@ Path of a job: API or `scheduler` → `queue.Enqueue` → `queue.Worker` → `en
 - New `serve` options: flag and environment variable in `main.go`, and the table in `README.md`.
 - New files in `_doc/examples`: add a test to `internal/server/server_test.go`, they are not picked up automatically.
 - Dependency changes: hashes in `flake.nix` (`vendorHash`, `pnpmDeps`), otherwise `nix build` fails.
-- Version: `flake.nix`, `main.go` and `package.json`.
+- Version: `flake.nix`, `main.go` and `package.json`, and on release the tag in the install example of `README.md`.
 
 ## Git
 

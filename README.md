@@ -798,6 +798,7 @@ Major updates undergo manual review.
         - `flake.nix`: `version`
         - `main.go`: `Version`
         - `package.json`: `version`
+        - `README.md`: tag in the Nix install example
     - Make sure `make clean dependencies checkstyle build-all test-coverage` is fine
     - Make sure `nix build` is fine (you need `nix` for it, update checksums in `flake.nix` if it fails)
         ```shell
