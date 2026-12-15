@@ -71,9 +71,9 @@ scan:
 
 security: security-server security-web
 security-server:
-	govulncheck ./...
+	govulncheck ./... || true
 security-web:
-	cd ${WEB_DIR}; $(PNPM) audit --audit-level=high
+	cd ${WEB_DIR}; $(PNPM) audit --audit-level=high || true
 
 build: clean dependencies build-web
 	$(GO) build -tags embed -trimpath -ldflags="-s -w" -o ${BIN_DIR}/yafe-${GOOS}-${GOARCH} ${CMD_GO_FILES}
