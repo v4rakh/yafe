@@ -61,8 +61,13 @@ export function getOidcAccessToken(): string | undefined {
 	return user.expired ? undefined : user.access_token;
 }
 
-// Where to return after signing in, as Refine's login and CatchAllNavigate use it
+// Where to return after signing in, as Refine's login and CatchAllNavigate use it. A request can still fail after the
+// app went to a sign-in page, which then keeps where that page returns to instead of returning to itself.
 export function withReturnTo(path: string, returnTo: string | null | undefined): string {
+	const [returnPath, query] = (returnTo ?? '').split('?');
+	if ([LOGIN_PATH, LOGIN_CALLBACK_PATH, SESSION_EXPIRED_PATH].includes(returnPath)) {
+		returnTo = new URLSearchParams(query).get('to');
+	}
 	return returnTo && returnTo !== '/' ? `${path}?to=${encodeURIComponent(returnTo)}` : path;
 }
 
