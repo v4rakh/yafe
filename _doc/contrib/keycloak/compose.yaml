@@ -1,7 +1,7 @@
 # Keycloak for trying single sign-on locally, see README.md. Development mode only: no TLS, in-memory database.
 services:
   keycloak:
-    image: quay.io/keycloak/keycloak:26.4
+    image: quay.io/keycloak/keycloak:26.8
     command: start-dev --import-realm
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
