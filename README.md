@@ -558,7 +558,7 @@ See [OpenAPI specification](_doc/openapi.yaml) for the full API specification.
 This outlines the full specification of a flow and which keywords you can use in your YAML file. Flows with other
 keywords are rejected, so a typo doesn't silently turn off what it was meant to configure.
 
-Additional examples are provided below or inside the `_doc/` folder.
+See [examples](#examples) for complete flows.
 
 ### Top-Level Fields
 
@@ -675,59 +675,10 @@ above are always set. To give a step a secret from yafe's environment, declare i
 
 ### Examples
 
-```yaml
-# minimal
-runs-on: host
-steps:
-    - cmd: echo "hi"
-      kind: shell
-```
-
-```yaml
-# custom shell
-steps:
-    - cmd: pwd && ls
-      kind: shell
-      shell: zsh
-```
-
-```yaml
-# environment variables
-steps:
-    - cmd: echo $DEBUG
-      kind: shell
-      env:
-          - DEBUG=true
-```
-
-```yaml
-# multi-line
-steps:
-    - cmd: |
-          echo "Line 1"
-          echo "Line 2"
-      kind: shell
-```
-
-```yaml
-# timeout
-steps:
-    - cmd: ./run-migrations.sh
-      kind: shell
-      timeout: 15m # stopped after 15 minutes, which fails the flow
-```
-
-```yaml
-# downloaded tool
-tools:
-    - name: jq
-      url: https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-linux-amd64
-      sha256: 5942c9b0934e510ee61eb3e30273f1b3fe2590df93933a93d7c58b81d19c8ff5 # also enables the tool cache
-      retries: 3
-steps:
-    - cmd: echo '{"greeting":"hi"}' | jq -r .greeting
-      kind: shell
-```
+Each keyword has a complete example in [`_doc/examples`](_doc/examples), such as a
+[custom shell](_doc/examples/02_shell_options.yaml), [environment variables](_doc/examples/03_environment.yaml),
+[multi-line commands](_doc/examples/04_multiline.yaml), a [downloaded tool](_doc/examples/14_tools_download.yaml) or a
+[timeout](_doc/examples/17_step_timeout.yaml). Two larger ones:
 
 ```yaml
 # with collecting outputs and re-using them in another step
