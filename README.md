@@ -604,7 +604,7 @@ Besides `bash` and coreutils, the container image contains `grep`, `sed`, `awk`,
 | `kind`    | `string`                   | ✅ Yes   | -       | Step type. Valid: `shell`                             |
 | `cmd`     | `string`                   | ✅ Yes   | -       | Single or multi-line command to execute               |
 | `name`    | `string`                   | No*      | -       | Unique step identifier. *Required if using `outputs`  |
-| `shell`   | `string`                   | No       | `bash`  | Shell interpreter. Valid: `bash`, `sh`, `zsh`         |
+| `shell`   | `string`                   | No       | `bash`  | Interpreter on `PATH` which runs `cmd`, e.g. `zsh`    |
 | `env`     | `array[string]`            | No       | `[]`    | Environment variables in `KEY=value` format           |
 | `outputs` | `array[StepOutput]`        | No       | `[]`    | Declared outputs to capture after execution           |
 | `secrets` | `array[SecretDeclaration]` | No       | `[]`    | Step-level secrets (override flow-level if same name) |
