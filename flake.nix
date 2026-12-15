@@ -41,7 +41,7 @@
                 src
                 ;
               fetcherVersion = 4;
-              hash = "sha256-WYa54vDv2RzbpzTg4AVh48QhshDRQp8ujsvN7Z8hgyw=";
+              hash = "sha256-Hp26gIVDoRwgM5ZrEtiwq1fgGOc051zne3clLrRUlNo=";
             };
 
             buildPhase = ''
@@ -146,6 +146,9 @@
               nodejs_24
               pnpm_12
             ];
+            # @playwright/test in package.json must have the same version as playwright-driver
+            PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers-chromium;
+            PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
           };
         };
 

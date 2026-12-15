@@ -4,3 +4,5 @@ dist
 ci/*
 !ci/.gitkeep
 .eslintcache
+test-results
+playwright-report
