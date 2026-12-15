@@ -77,8 +77,12 @@ export const dataProvider: DataProvider = {
 		const data = await fetcher(url);
 
 		if (resource === 'flows') {
-			// Flows API returns array of strings (names)
-			const flowNames = (data as string[]) ?? [];
+			// Flows API returns array of strings (names), and can't search them, so the selects' search filters here.
+			// Without it, Enter in a select picks the first flow, not the one typed.
+			const search = filters?.find((f) => 'field' in f && f.field === 'name' && f.operator === 'contains')?.value;
+			const flowNames = ((data as string[]) ?? []).filter(
+				(name) => !search || name.toLowerCase().includes(String(search).toLowerCase())
+			);
 			return {
 				data: flowNames.map((name) => ({ id: name, name })),
 				total: flowNames.length
