@@ -346,7 +346,9 @@ must pass on the original `Host` header.
 **Failed logins:**
 
 After 5 failed logins within a minute, with API keys or single sign-on tokens, a client IP gets `429` until the minute
-is over. Keys which already worked since the daemon started or the auth file changed are not affected. Change the limits with the `YAFE_AUTH_LIMIT_*` variables.
+is over. Expired tokens don't count, so a session which ends doesn't block the next sign-in. Keys which already worked
+since the daemon started or the auth file changed are not affected. Change the limits with the `YAFE_AUTH_LIMIT_*`
+variables.
 
 Behind a reverse proxy, set `YAFE_AUTH_TRUSTED_PROXIES` to the proxy's IP. Otherwise,
 all clients share the proxy's IP and are blocked together.
