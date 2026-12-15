@@ -32,6 +32,7 @@ clean-web:
 	@rm -rf ${WEB_COVERAGE_DIR}
 	@rm -rf ${WEB_CI_DIR}
 	@rm -f ${WEB_DIR}/.eslintcache
+	@rm -rf ${WEB_DIR}/test-results ${WEB_DIR}/playwright-report
 
 dependencies: dependencies-web dependencies-server
 dependencies-server:
@@ -58,10 +59,13 @@ generate:
 
 test:
 	$(GO_TEST) test -race -shuffle on -v ./...
-test-coverage:
-	@make clean
+# only the browser tests, against the daemon that TestE2E_WebInterface starts from the test binary with the web interface
+test-web: build-web
+	TEST_WEB_DIR=${WEB_DIR} $(GO_TEST) test -tags embed -run TestE2E_WebInterface -v ./cmd/yafe
+# every test, including the browser tests
+test-coverage: clean-server build-web
 	@mkdir -p ${TEST_DIR}
-	$(GO_TEST) test -coverprofile ${TEST_DIR}/coverage.out -race -shuffle on -v ./...
+	TEST_WEB_DIR=${WEB_DIR} $(GO_TEST) test -tags embed -coverprofile ${TEST_DIR}/coverage.out -race -shuffle on -v ./...
 	@grep -v -E "dto.go|enum.go|_generated.go|_test.go|main.go" ${TEST_DIR}/coverage.out > ${TEST_DIR}/coverage.final.out || true
 	$(GO_TEST) tool cover -func=${TEST_DIR}/coverage.final.out
 
@@ -75,7 +79,7 @@ security-server:
 security-web:
 	cd ${WEB_DIR}; $(PNPM) audit --audit-level=high || true
 
-build: clean dependencies build-web
+build: build-web
 	$(GO) build -tags embed -trimpath -ldflags="-s -w" -o ${BIN_DIR}/yafe-${GOOS}-${GOARCH} ${CMD_GO_FILES}
 build-web: dependencies-web
 	cd ${WEB_DIR}; $(PNPM) build
@@ -95,10 +99,10 @@ build-linux-amd64: build-web
 build-linux-arm64: build-web
 	GOOS=linux GOARCH=arm64 $(GO) build -tags embed -trimpath -ldflags="-s -w" -o ${BIN_DIR}/yafe-linux-arm64 ${CMD_GO_FILES}
 
-dev-server: clean dependencies
+dev-server:
 	$(GO) run ${CMD_GO_FILES} serve
 
-dev-web: clean dependencies
+dev-web: dependencies-web
 	cd ${WEB_DIR}; $(PNPM) start
 
 .PHONY: clean clean-server clean-web \
@@ -106,7 +110,7 @@ dev-web: clean dependencies
 	checkstyle checkstyle-server checkstyle-web \
 	checkstyle-fix checkstyle-web-fix checkstyle-server-fix \
 	generate \
-	test test-coverage \
+	test test-web test-coverage \
 	scan \
 	security security-server security-web \
 	build build-web build-all \

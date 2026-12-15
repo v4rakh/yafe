@@ -12,14 +12,16 @@ YaFE is a workflow engine in a single Go binary: it runs steps defined in YAML f
 go run ./cmd/yafe serve                    # daemon without web interface
 go test ./...                              # -short skips the test which downloads from GitHub
 go test ./internal/engine -run TestName    # single test
-make test                                  # as in CI: race detector (needs cgo), shuffled
+make test                                  # unit tests: race detector (needs cgo), shuffled; the browser test skips
+make test-web                              # Playwright against a daemon of the test binary, with the built web interface
+make test-coverage                         # as in CI: every test, including the browser tests
 make checkstyle-server                     # golangci-lint
 make checkstyle-web                        # eslint, prettier, translations
 make generate                              # regenerate *_generated.go after changing an ENUM(...) comment
 make build                                 # binary with web interface in bin/
 ```
 
-`make build`, `make dev-server` and `make dev-web` run `make clean` first, which deletes `node_modules`. The web dev server proxies `/api` to `localhost:8080`.
+The web dev server (`make dev-web`) proxies `/api` to `localhost:8080`.
 
 ## Architecture
 
@@ -41,6 +43,7 @@ Path of a job: API or `scheduler` → `queue.Enqueue` → `queue.Worker` → `en
 - New `serve` options: flag and environment variable in `main.go`, and the table in `README.md`.
 - New files in `_doc/examples`: add a test to `internal/server/server_test.go`, they are not picked up automatically.
 - Dependency changes: hashes in `flake.nix` (`vendorHash`, `pnpmDeps`), otherwise `nix build` fails.
+- `@playwright/test`: the version of `playwright-driver` in nixpkgs, whose browsers the devShell provides.
 - Version: `flake.nix`, `main.go` and `package.json`, and on release the tag in the install example of `README.md`.
 
 ## Git

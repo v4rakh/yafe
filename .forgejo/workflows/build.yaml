@@ -3,38 +3,23 @@ jobs:
   build:
     runs-on: native
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4.4.0
-
-      - name: Native - checkstyle, build
-        shell: bash
-        run: |
-          nix develop --command bash -c "make clean dependencies checkstyle build-all"
-
-      - name: Native - security scan
-        shell: bash
-        run: |
-          nix develop --command bash -c "make scan"
-
-      - name: Native - archive scan results
-        uses: actions/upload-artifact@v3.2.2
+      - uses: actions/checkout@v4.4.0
+        name: Checkout
+      - uses: ./.forgejo/actions/native-build
+        name: Native - build
+      - uses: ./.forgejo/actions/native-scan
+        name: Native - scan
+      - uses: ./.forgejo/actions/native-security
+        name: Native - security
+      - uses: ./.forgejo/actions/native-test
+        name: Native - test
+      # Playwright keeps a trace of each failed test, the only record of what the browser saw
+      - uses: actions/upload-artifact@v3.2.2
+        name: Native - test traces
+        if: failure()
         with:
-          name: grype.txt
-          path: bin/grype.txt
-
-      - name: Native - security
-        shell: bash
-        run: |
-          nix develop --command bash -c "make security"
-
-      - name: Native - test
-        shell: bash
-        run: |
-          nix develop --command bash -c "make test-coverage"
-
-      - name: OCI - build
-        shell: bash
-        run: |
-          nix build .#oci
-          docker load < result
-          docker tag yafe:build git.myservermanager.com/varakh/yafe:${{ forgejo.sha }}
+          name: playwright-traces
+          path: internal/frontend/app/test-results/
+          retention-days: 7
+      - uses: ./.forgejo/actions/oci-build
+        name: OCI - build

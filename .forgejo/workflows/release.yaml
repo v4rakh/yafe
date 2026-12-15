@@ -5,45 +5,25 @@ on:
         description: "version to use"
         required: true
         type: string
-env:
-  FORGE_FQDN: git.myservermanager.com
-  FORGE_URL: https://git.myservermanager.com
-  FORGE_REPOSITORY_NAME: varakh/yafe
 jobs:
   release:
     runs-on: native
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4.4.0
-
-      - name: Native - build
-        shell: bash
-        run: |
-          nix develop --command bash -c "make clean dependencies build-all"
-
-      - name: OCI - Login
-        uses: docker/login-action@v4.8.0
+      - uses: actions/checkout@v4.4.0
+        name: Checkout
+      - uses: ./.forgejo/actions/native-build
+        name: Native - build
+      - uses: ./.forgejo/actions/native-scan
+        name: Native - scan
+      - uses: ./.forgejo/actions/oci-release
+        name: OCI - release
         with:
-          registry: ${{ env.FORGE_FQDN }}
-          username: ${{ secrets.FORGE_USER }}
-          password: ${{ secrets.FORGE_TOKEN }}
-
-      - name: OCI - build and push
-        shell: bash
-        run: |
-          nix build .#oci
-          docker load < result
-          docker tag yafe:build git.myservermanager.com/varakh/yafe:${{ inputs.version }}
-          docker tag yafe:build git.myservermanager.com/varakh/yafe:latest
-          docker push git.myservermanager.com/varakh/yafe:${{ inputs.version }}
-          docker push git.myservermanager.com/varakh/yafe:latest
-
-      - name: Upload artifacts
-        uses: https://git.myservermanager.com/msm/forgejo-actions-forgejo-release@main
+          version: ${{ inputs.version }}
+          registryFQDN: git.myservermanager.com
+          registryUser: ${{ secrets.FORGE_USER }}
+          registryPass: ${{ secrets.FORGE_TOKEN }}
+      - uses: ./.forgejo/actions/release
+        name: Forgejo release
         with:
-          url: ${{ env.FORGE_URL }}
-          repo: ${{ env.FORGE_REPOSITORY_NAME }}
+          version: ${{ inputs.version }}
           token: ${{ secrets.FORGE_TOKEN }}
-          tag: ${{ inputs.version }}
-          direction: upload
-          release-dir: bin

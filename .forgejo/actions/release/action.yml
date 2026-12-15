@@ -1,0 +1,21 @@
+inputs:
+  version:
+    description: "version to use"
+    required: true
+    type: string
+  token:
+    description: "forgejo token to use to publish"
+    required: true
+    type: string
+runs:
+  using: "composite"
+  steps:
+    - name: Upload artifacts
+      uses: https://git.myservermanager.com/msm/forgejo-actions-forgejo-release@main
+      with:
+        url: https://git.myservermanager.com
+        repo: varakh/yafe
+        token: ${{ inputs.token }}
+        tag: ${{ inputs.version }}
+        direction: upload
+        release-dir: bin

@@ -1,0 +1,37 @@
+inputs:
+  version:
+    description: "version to use"
+    required: true
+    type: string
+  registryFQDN:
+    description: "fqdn of internal registry"
+    type: string
+    required: true
+  registryUser:
+    description: "user name for internal registry"
+    type: string
+    required: true
+  registryPass:
+    description: "password for internal registry"
+    type: string
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Login to Forgejo
+      uses: docker/login-action@v4.8.0
+      with:
+        registry: ${{ inputs.registryFQDN }}
+        username: ${{ inputs.registryUser }}
+        password: ${{ inputs.registryPass }}
+
+    - name: OCI - build and push
+      shell: bash
+      run: |
+        nix build .#oci
+        docker load < result
+        docker tag yafe:build git.myservermanager.com/varakh/yafe:latest
+        docker tag yafe:build git.myservermanager.com/varakh/yafe:${{ inputs.version }}
+        docker push git.myservermanager.com/varakh/yafe:latest
+        docker push git.myservermanager.com/varakh/yafe:${{ inputs.version }}

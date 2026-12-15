@@ -1,0 +1,9 @@
+runs:
+  using: "composite"
+  steps:
+    - name: OCI - build
+      shell: bash
+      run: |
+        nix build .#oci
+        docker load < result
+        docker tag yafe:build git.myservermanager.com/varakh/yafe:${{ github.sha }}
