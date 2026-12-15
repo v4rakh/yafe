@@ -71,7 +71,7 @@
               "-s"
               "-w"
             ];
-            vendorHash = "sha256-axs+H2qHM9OrxnIPklfF3v2bPC6Eq5FrOFPmzpbuN3g=";
+            vendorHash = "sha256-6PEMz6A+iV37Z4gCrKitPxCtCxukgmdEgmI9uIai7RM=";
 
             preBuild = ''
               mkdir -p internal/frontend/app
