@@ -5,12 +5,14 @@ in simple YAML files. Ideal for small CI/CD, deployment scripts, and other autom
 
 It's a single binary and features a full web interface.
 
-The main git repository is hosted at [https://git.myservermanager.com/varakh/yafe](https://git.myservermanager.com/varakh/yafe).
-Other repositories are mirrors and pull requests, issues, and planning are managed there.
+The main git repository is hosted at
+[https://git.myservermanager.com/varakh/yafe](https://git.myservermanager.com/varakh/yafe). Other repositories are
+mirrors and pull requests, issues, and planning are managed there.
 
 ## Install
 
-You can either **download the binary** for your operating system, use the provided **docker image** (see [container usage](#container)), or add yafe as **Nix flakes** input.
+You can either **download the binary** for your operating system, use the provided **docker image** (see [container
+usage](#container)), or add yafe as **Nix flakes** input.
 
 ```nix
 # flake.nix
@@ -70,7 +72,7 @@ unless `YAFE_SOCKET_ENABLED` is set, because without `YAFE_AUTH_SOCKET` any proc
 can use the full API through it. Clients use the socket if a daemon listens on it, and `http://127.0.0.1:8080`
 otherwise. Only one daemon can use a queue directory, a second one exits.
 
-**Available configuration for daemon mode:**.
+**Available configuration for daemon mode:**
 
 All of these can also be specified with direct command-line arguments, e.g., `yafe serve --queue-dir=...`.
 
@@ -131,13 +133,13 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 (`/tmp/yafe-<uid>/yafe` without it). The [container image](#container) keeps everything in `/data` instead.
 
 Clients run against a started daemon. These can be specified with respective command-line options or with environment
-variables for client calls
+variables for client calls.
 
 | Variable       | Command-line argument | Description                                                   |
 | -------------- | --------------------- | ------------------------------------------------------------- |
 | `YAFE_SOCKET`  | `--socket` or `-S`    | Unix socket path for daemon communication                     |
 | `YAFE_HTTP`    | `--http` or `-H`      | HTTP URL for daemon communication                             |
-| `YAFE_API_KEY` | `--api-key`           | API key for authentication (only required when daemon uses it |
+| `YAFE_API_KEY` | `--api-key`           | API key for authentication, only required when daemon uses it |
 
 These will be omitted in the following examples. Remember to provide them to point the client to a yafe instance.
 
@@ -222,8 +224,8 @@ deployer:$2a$10$...:jobs:write,flows:read
 ```
 
 Changes to the auth file apply within 5 seconds, without a restart. If the changed file is invalid, yafe logs an error
-and keeps the previous users. Replace the file in one step (e.g., write a new file and `mv` it over the old one), otherwise
-yafe may use a half-written file for up to 5 seconds.
+and keeps the previous users. Replace the file in one step (e.g., write a new file and `mv` it over the old one),
+otherwise yafe may use a half-written file for up to 5 seconds.
 
 **Available roles:**
 
@@ -266,8 +268,8 @@ yafe serve --auth-oidc-issuer-url https://id.example.com/realms/main --auth-oidc
 ```
 
 The issuer is discovered at `/.well-known/openid-configuration` when yafe starts. yafe doesn't start when it can't reach
-the identity provider within 10 seconds (`YAFE_AUTH_OIDC_DISCOVERY_TIMEOUT`), since nobody could sign in. With Docker Compose, let it restart
-(`restart: unless-stopped`) while the identity provider is still starting.
+the identity provider within 10 seconds (`YAFE_AUTH_OIDC_DISCOVERY_TIMEOUT`), since nobody could sign in. With Docker
+Compose, let it restart (`restart: unless-stopped`) while the identity provider is still starting.
 
 The web interface takes its settings from yafe (`/api/v1/auth/config`), so nothing has to be configured for it
 separately, also not for the dev server.
@@ -342,9 +344,9 @@ bcrypt hashes in `YAFE_AUTH_KEYS_FILE`; the auth file and `YAFE_AUTH_USER` keep 
 
 **Without authentication:**
 
-Websites you visit can't use your browser to access yafe. For this, yafe only accepts requests to IP addresses, `localhost`
-and names without a dot (e.g., `http://yafe:8080`). To use a domain, add it to `YAFE_HTTP_ALLOWED_HOSTS`. A reverse proxy
-must pass on the original `Host` header.
+Websites you visit can't use your browser to access yafe. For this, yafe only accepts requests to IP addresses,
+`localhost` and names without a dot (e.g., `http://yafe:8080`). To use a domain, add it to `YAFE_HTTP_ALLOWED_HOSTS`. A
+reverse proxy must pass on the original `Host` header.
 
 **Failed logins:**
 
@@ -381,9 +383,8 @@ Keep the key safe: without it, the stored secrets can't be read, and there is no
 start with a new `YAFE_SECRETS_FILE` and add the secrets again. yafe doesn't start with a wrong key, or without one
 while `YAFE_SECRETS_FILE` exists, because its grants would no longer be guarded. Every listener must require auth
 (`YAFE_AUTH_SOCKET` for the socket, credentials for HTTP), otherwise steps could grant themselves secrets through the
-API. The key is only
-accepted as environment variable, because steps can read yafe's command line. Secrets are stored AES-GCM encrypted in
-`YAFE_SECRETS_FILE`.
+API. The key is only accepted as environment variable, because steps can read yafe's command line. Secrets are stored
+AES-GCM encrypted in `YAFE_SECRETS_FILE`.
 
 Add a secret in the web interface or with the API, and grant it to the flows which may use it. Flows don't need to
 exist yet:
@@ -412,8 +413,8 @@ removes them.
 
 Users with `secrets:write` manage secrets and which flows they are granted to. Changing, renaming or deleting a flow
 which is granted a secret requires `secrets:use` (or `secrets:write`) in the API and the web interface. This includes
-names without a flow yet. `secrets:use` is for flow authors
-who shouldn't manage secrets, but it lets them read every granted secret through the flows they change.
+names without a flow yet. `secrets:use` is for flow authors who shouldn't manage secrets, but it lets them read every
+granted secret through the flows they change.
 
 Steps run as the same user as yafe, so a flow author can still read and write files yafe can, such as the logs of
 other jobs. A step can also rewrite the file of a granted flow, which gets around the check above. Only grant secrets
@@ -598,9 +599,9 @@ downloaded again when needed.
 A download attempt fails when the server does not answer within a minute, or when it takes longer than
 `YAFE_TOOL_TIMEOUT` (or `--tool-timeout`). The next attempt starts if `retries` allows it.
 
-Besides `bash` and coreutils, the container image contains `grep`, `sed`, `awk`,
-`find`, `xargs`, `diff`, `tar`, `gzip` and `jq`. It only runs statically linked downloads: it has no
-`/lib64/ld-linux-x86-64.so.2`, which dynamically linked binaries from other distributions expect.
+Besides `bash` and coreutils, the container image contains `grep`, `sed`, `awk`, `find`, `xargs`, `diff`, `tar`, `gzip`
+and `jq`. It only runs statically linked downloads: it has no `/lib64/ld-linux-x86-64.so.2`, which dynamically linked
+binaries from other distributions expect.
 
 ### Step Fields
 
@@ -616,13 +617,15 @@ Besides `bash` and coreutils, the container image contains `grep`, `sed`, `awk`,
 | `timeout` | `string`                   | No       | -       | Longest time the step may run, e.g. `15m` or `2h`     |
 
 A step which runs longer than its `timeout` is stopped, and the flow fails. `YAFE_STEP_TIMEOUT` (or `--step-timeout` for
-`serve` and `run`) limits every step, also those with a longer `timeout`. See [the example](_doc/examples/17_step_timeout.yaml).
+`serve` and `run`) limits every step, also those with a longer `timeout`. See [the
+example](_doc/examples/17_step_timeout.yaml).
 
-**Background processes:** A step does not wait for processes it leaves running in the background (`my-command &`), so later
-steps can use them. Use `wait` if they must finish first, see [the example](_doc/examples/15_background_process.yaml).
+**Background processes:** A step does not wait for processes it leaves running in the background (`my-command &`), so
+later steps can use them. Use `wait` if they must finish first, see [the
+example](_doc/examples/15_background_process.yaml).
 
-When a flow ends, yafe stops all processes its steps left running, and kills them after 5 seconds. To keep one running, detach
-it and redirect its output (`setsid my-command > /tmp/my.log 2>&1 &`).
+When a flow ends, yafe stops all processes its steps left running, and kills them after 5 seconds. To keep one running,
+detach it and redirect its output (`setsid my-command > /tmp/my.log 2>&1 &`).
 
 ### StepOutput Fields
 
@@ -659,8 +662,8 @@ Reference outputs and secrets in commands using `${{ }}` syntax:
 | `${{ secrets.<name> }}`                | Reference a declared secret        |
 
 **Note:** Output references are passed as shell variables, so their values are never run as code. They do not expand
-inside single quotes or quoted heredocs (`<<'EOF'`). Do not use them in `eval`, `bash -c "..."` or `ssh host "..."`, where
-a second shell would evaluate the value.
+inside single quotes or quoted heredocs (`<<'EOF'`). Do not use them in `eval`, `bash -c "..."` or `ssh host "..."`,
+where a second shell would evaluate the value.
 
 **Note:** Secrets are resolved via templates only (not injected as environment variables). Secret values are masked with
 `***` in job logs and in the output of `yafe run`, unless a step transforms them first (e.g., with `base64`).
@@ -745,7 +748,7 @@ steps:
 
 ## Development and contribution
 
-The most straight forward way to get started is by looking into available commands inside the `Makefile`.
+The most straightforward way to get started is by looking into available commands inside the `Makefile`.
 
 For the full setup, you need the following tools:
 
