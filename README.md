@@ -74,13 +74,13 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 | Variable                           | Description                                                                             | Default                |
 | ---------------------------------- | --------------------------------------------------------------------------------------- | ---------------------- |
 | `YAFE_SOCKET_ENABLED`              | Enable Unix socket listener                                                             | `false`                |
-| `YAFE_SOCKET_FILE`                 | Unix socket path                                                                        | -                      |
+| `YAFE_SOCKET_FILE`                 | Unix socket path                                                                        | `<runtime>/yafe.sock`  |
 | `YAFE_HTTP_ENABLED`                | Enable HTTP listener                                                                    | `true`                 |
 | `YAFE_HTTP_LISTEN`                 | HTTP listen address (`:8080` in the docker image)                                       | `127.0.0.1:8080`       |
 | `YAFE_HTTP_ALLOWED_HOSTS`          | Domains yafe is reachable at (comma-separated), required when using one without auth    | -                      |
 | `YAFE_HTTP_MAX_BODY_SIZE`          | Maximum size of API request bodies in bytes, larger ones get `413`                      | `5242880` (5 MB)       |
-| `YAFE_QUEUE_DIR`                   | Queue directory                                                                         | `/data/queue`          |
-| `YAFE_FLOWS_DIR`                   | Flows directory                                                                         | `/data/flows`          |
+| `YAFE_QUEUE_DIR`                   | Queue directory                                                                         | `<state>/queue`        |
+| `YAFE_FLOWS_DIR`                   | Flows directory                                                                         | `<state>/flows`        |
 | `YAFE_CLEANUP_DONE`                | Retention for completed jobs, `0` keeps them                                            | `168h` (7 days)        |
 | `YAFE_CLEANUP_FAILED`              | Retention for failed jobs, `0` keeps them                                               | `720h` (30 days)       |
 | `YAFE_CLEANUP_TOOLS`               | Retention for cached tool downloads no job used, `0` keeps them                         | `720h` (30 days)       |
@@ -91,18 +91,18 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 | `YAFE_STEP_SANDBOX_PATHS`          | Directories sandboxed steps can read and execute (comma-separated)                      | see below              |
 | `YAFE_STEP_SANDBOX_RW_PATHS`       | Directories sandboxed steps can also write (comma-separated)                            | -                      |
 | `YAFE_STEP_TIMEOUT`                | Longest time a step may run, also if its own `timeout` is longer, `0` turns it off      | `0`                    |
-| `YAFE_TOOL_CACHE_DIR`              | Keeps tool downloads for later runs, see [tool fields](#tool-fields)                    | `/data/tools`          |
+| `YAFE_TOOL_CACHE_DIR`              | Keeps tool downloads for later runs, see [tool fields](#tool-fields)                    | `<state>/tools`        |
 | `YAFE_TOOL_TIMEOUT`                | Longest time an attempt to download a tool may take, `0` turns it off                   | `0`                    |
-| `YAFE_SCHEDULES_DIR`               | Schedules directory                                                                     | `/data/schedules`      |
+| `YAFE_SCHEDULES_DIR`               | Schedules directory                                                                     | `<state>/schedules`    |
 | `YAFE_AUTH_USER`                   | Single user name                                                                        | -                      |
 | `YAFE_AUTH_KEY`                    | Single user bcrypt-hashed key                                                           | -                      |
 | `YAFE_AUTH_ROLE`                   | Single user roles (comma-separated)                                                     | -                      |
 | `YAFE_AUTH_FILE`                   | Path to auth file                                                                       | -                      |
 | `YAFE_AUTH_SOCKET`                 | Require auth for Unix socket                                                            | `false`                |
 | `YAFE_AUTH_HTTP`                   | Require auth for HTTP. Always on when any credentials are configured                    | `false`                |
-| `YAFE_AUTH_KEYS_FILE`              | File storing the API keys managed at runtime                                            | `/data/keys.json`      |
+| `YAFE_AUTH_KEYS_FILE`              | File storing the API keys managed at runtime                                            | `<state>/keys.json`    |
 | `YAFE_SECRETS_KEY`                 | Key of the [secret store](#secret-store), base64 of 32 bytes, environment only          | -                      |
-| `YAFE_SECRETS_FILE`                | File storing the secret store                                                           | `/data/secrets.json`   |
+| `YAFE_SECRETS_FILE`                | File storing the secret store                                                           | `<state>/secrets.json` |
 | `YAFE_AUTH_OIDC_ISSUER_URL`        | OpenID Connect issuer URL, enables single sign-on                                       | -                      |
 | `YAFE_AUTH_OIDC_CLIENT_ID`         | Client ID the web interface signs in with, required with an issuer                      | -                      |
 | `YAFE_AUTH_OIDC_AUDIENCE`          | Value expected in the `aud` claim of access tokens                                      | client ID              |
@@ -123,6 +123,9 @@ All of these can also be specified with direct command-line arguments, e.g., `ya
 | `YAFE_SH_HSTS_MAX_AGE`             | HSTS `max-age` duration                                                                 | `8760h`                |
 | `YAFE_SH_HSTS_INCLUDE_SUB_DOMAINS` | Append `; includeSubDomains` to the HSTS header value                                   | `false`                |
 | `YAFE_SH_HSTS_PRELOAD`             | Append `; preload` to the HSTS header value (requires `INCLUDE_SUB_DOMAINS`)            | `false`                |
+
+`<state>` is `$XDG_STATE_HOME/yafe` (`~/.local/state/yafe` without it), `<runtime>` is `$XDG_RUNTIME_DIR/yafe`
+(`/tmp/yafe-<uid>/yafe` without it). The [container image](#container) keeps everything in `/data` instead.
 
 Clients run against a started daemon. These can be specified with respective command-line options or with environment
 variables for client calls
@@ -581,11 +584,11 @@ Downloaded tools are added to the `PATH` of every step. Each run downloads them 
 cache below has them. Many projects publish checksums with their releases, otherwise
 `curl -sL <url> | sha256sum` prints the `sha256` of a download.
 
-`serve` keeps downloads with a `sha256` in `YAFE_TOOL_CACHE_DIR` (default `$XDG_STATE_HOME/yafe/tools`, `/data/tools`
-in the image) and reuses them in all later runs; each run gets its own copy. Downloads without `sha256` are never
-cached. `yafe run` only uses a cache when `--tool-cache-dir` or `YAFE_TOOL_CACHE_DIR` is set.
-`serve` removes downloads no job used for `YAFE_CLEANUP_TOOLS`. `yafe run` does not, and a run sharing the directory
-with `serve` can fail if its download is removed at that moment. Removed downloads are downloaded again when needed.
+`serve` keeps downloads with a `sha256` in `YAFE_TOOL_CACHE_DIR` and reuses them in all later runs; each run gets its
+own copy. Downloads without `sha256` are never cached. `yafe run` only uses a cache when `--tool-cache-dir` or
+`YAFE_TOOL_CACHE_DIR` is set. `serve` removes downloads no job used for `YAFE_CLEANUP_TOOLS`. `yafe run` does not, and
+a run sharing the directory with `serve` can fail if its download is removed at that moment. Removed downloads are
+downloaded again when needed.
 
 A download attempt fails when the server does not answer within a minute, or when it takes longer than
 `YAFE_TOOL_TIMEOUT` (or `--tool-timeout`). The next attempt starts if `retries` allows it.
