@@ -62,6 +62,9 @@ Start the daemon to manage flows and jobs via CLI or REST API:
 yafe serve
 ```
 
+Then open the web interface at [http://127.0.0.1:8080](http://127.0.0.1:8080). Released binaries and the image include
+it. Built from source, only `make build` includes it, a plain `go build` doesn't.
+
 The daemon listens on HTTP (`127.0.0.1:8080`) by default. The Unix socket (`$XDG_RUNTIME_DIR/yafe/yafe.sock`) is off
 unless `YAFE_SOCKET_ENABLED` is set, because without `YAFE_AUTH_SOCKET` any process of the same user, steps included,
 can use the full API through it. Clients use the socket if a daemon listens on it, and `http://127.0.0.1:8080`
