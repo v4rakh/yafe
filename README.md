@@ -457,7 +457,7 @@ The volume keeps flows, jobs, schedules, API keys, secrets and cached tool downl
 ```yaml
 services:
     yafe:
-        image: yafe
+        image: git.myservermanager.com/varakh/yafe
         ports:
             - "8080:8080"
         volumes:
@@ -479,7 +479,7 @@ volumes:
 ```yaml
 services:
     yafe:
-        image: yafe
+        image: git.myservermanager.com/varakh/yafe
         ports:
             - "8080:8080"
         volumes:
