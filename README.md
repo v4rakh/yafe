@@ -158,14 +158,14 @@ yafe jobs dequeue <job-id>               # Delete a job which is not running
 **Managing schedules:**
 
 ```shell
-yafe schedules add my-schedule my-flow --type cron --expression "0 * * * *"  # Create hourly schedule
-yafe schedules add my-schedule my-flow --type interval --expression 5m       # Create interval schedule
-yafe schedules list                      # List all schedules
-yafe schedules get my-schedule           # Show schedule details
-yafe schedules update my-schedule --expression "0 0 * * *"                   # Update schedule
-yafe schedules enable my-schedule        # Enable a schedule
-yafe schedules disable my-schedule       # Disable a schedule
-yafe schedules rm my-schedule            # Delete a schedule
+yafe schedules add my-schedule --flow my-flow --cron "0 * * * *"   # Create hourly schedule
+yafe schedules add my-schedule --flow my-flow --interval 5m        # Create interval schedule
+yafe schedules list                                                # List all schedules
+yafe schedules get my-schedule                                     # Show schedule details
+yafe schedules update my-schedule --cron "0 0 * * *"               # Change only what is given
+yafe schedules enable my-schedule                                  # Enable a schedule
+yafe schedules disable my-schedule                                 # Disable a schedule
+yafe schedules rm my-schedule                                      # Delete a schedule
 ```
 
 Cron expressions have 5 fields, or 6 with seconds first. Intervals are at least `1s`, and continue from the last run
