@@ -1,4 +1,4 @@
-package main
+package e2e
 
 import (
 	"crypto/rand"
@@ -14,10 +14,10 @@ import (
 
 const envTestWebDir = "TEST_WEB_DIR"
 
-// TestE2E_WebInterface runs the Playwright suite of the web directory in a browser against a daemon of this binary. The
-// binary only embeds the web interface when the tests are built with -tags embed, and the browsers come from the Nix
+// testWebInterface runs the Playwright suite of the web directory in a browser against a daemon of the binary under test.
+// The binary only embeds the web interface when it is built with -tags embed, and the browsers come from the Nix
 // devShell, so the test skips unless make test-web or test-coverage sets the web directory.
-func TestE2E_WebInterface(t *testing.T) {
+func testWebInterface(t *testing.T) {
 	webDir := os.Getenv(envTestWebDir)
 	if webDir == "" {
 		t.Skipf("'%s' environment not set", envTestWebDir)

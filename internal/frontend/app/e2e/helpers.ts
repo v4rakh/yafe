@@ -1,6 +1,6 @@
 import { type APIRequestContext, type Page, expect } from '@playwright/test';
 
-// The daemon must have a key with every role. TestE2E_WebInterface in cmd/yafe starts one; to run against your own,
+// The daemon must have a key with every role. TestApplication in internal/e2e starts one; to run against your own,
 // export E2E_BASE_URL and E2E_ADMIN_KEY.
 export const adminKey = process.env.E2E_ADMIN_KEY ?? '';
 if (!adminKey) {

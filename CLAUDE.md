@@ -12,9 +12,10 @@ YaFE is a workflow engine in a single Go binary: it runs steps defined in YAML f
 go run ./cmd/yafe serve                    # daemon without web interface
 go test ./...                              # -short skips the test which downloads from GitHub
 go test ./internal/engine -run TestName    # single test
-make test                                  # unit tests: race detector (needs cgo), shuffled; the browser test skips
+make test                                  # unit tests: race detector (needs cgo), shuffled; internal/e2e skips
 make test-web                              # Playwright against a daemon of the test binary, with the built web interface
-make test-coverage                         # as in CI: every test, including the browser tests
+make test-coverage                         # as in CI: every test, the end-to-end tests in internal/e2e against a
+                                           # binary built with coverage and the race detector, and the browser tests
 make checkstyle-server                     # golangci-lint
 make checkstyle-web                        # eslint, prettier, translations
 make generate                              # regenerate *_generated.go after changing an ENUM(...) comment

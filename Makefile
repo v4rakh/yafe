@@ -59,15 +59,21 @@ generate:
 
 test:
 	$(GO_TEST) test -race -shuffle on -v ./...
-# only the browser tests, against the daemon that TestE2E_WebInterface starts from the test binary with the web interface
-test-web: build-web
-	TEST_WEB_DIR=${WEB_DIR} $(GO_TEST) test -tags embed -run TestE2E_WebInterface -v ./cmd/yafe
-# every test, including the browser tests
-test-coverage: clean-server build-web
-	@mkdir -p ${TEST_DIR}
-	TEST_WEB_DIR=${WEB_DIR} $(GO_TEST) test -tags embed -coverprofile ${TEST_DIR}/coverage.out -race -shuffle on -v ./...
+# only the browser tests, against the binary that TestApplication starts
+test-web: test-binary
+	TEST_DIR=${TEST_DIR} TEST_BINARY=${BIN_DIR}/testapp TEST_WEB_DIR=${WEB_DIR} $(GO_TEST) test -run 'TestApplication/web_interface' -v ./internal/e2e
+# every test, with the coverage of the unit tests and of the binary the end-to-end tests drive
+test-coverage: test-binary
+	TEST_DIR=${TEST_DIR} TEST_BINARY=${BIN_DIR}/testapp TEST_WEB_DIR=${WEB_DIR} $(GO_TEST) test -coverprofile ${TEST_DIR}/coverage.unit.out -race -shuffle on -v ./...
+	$(GO_TEST) tool covdata textfmt -i=${TEST_DIR} -o=${TEST_DIR}/coverage.integration.out
+	@cat ${TEST_DIR}/coverage.unit.out > ${TEST_DIR}/coverage.out
+	@tail -n +2 ${TEST_DIR}/coverage.integration.out >> ${TEST_DIR}/coverage.out
 	@grep -v -E "dto.go|enum.go|_generated.go|_test.go|main.go" ${TEST_DIR}/coverage.out > ${TEST_DIR}/coverage.final.out || true
 	$(GO_TEST) tool cover -func=${TEST_DIR}/coverage.final.out
+# the test binary embeds the web interface, so the browser tests in TestApplication run against it, and is raced
+test-binary: clean-server build-web
+	@mkdir -p ${TEST_DIR}
+	$(GO_TEST) build -cover -race -tags embed -o ${BIN_DIR}/testapp ${CMD_GO_FILES}
 
 scan:
 	@NO_COLOR=1 $(GRYPE) -v -o table --file bin/grype.txt --fail-on critical bin/ || true
@@ -110,7 +116,7 @@ dev-web: dependencies-web
 	checkstyle checkstyle-server checkstyle-web \
 	checkstyle-fix checkstyle-web-fix checkstyle-server-fix \
 	generate \
-	test test-web test-coverage \
+	test test-web test-coverage test-binary \
 	scan \
 	security security-server security-web \
 	build build-web build-all \

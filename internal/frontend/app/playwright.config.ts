@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
-// Runs against a yafe daemon that serves this web interface, started by TestE2E_WebInterface in cmd/yafe or by hand.
+// Runs against a yafe daemon that serves this web interface, started by TestApplication in internal/e2e or by hand.
 // See e2e/helpers.ts for the environment it expects.
 export default defineConfig({
 	testDir: './e2e',
