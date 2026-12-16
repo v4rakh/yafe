@@ -5,10 +5,11 @@ import { RefreshButton } from '../../components/RefreshButton';
 import { StatusTag, inferJobStatus } from '../../components/StatusTag';
 import { POLLING_INTERVAL_LIST } from '../../constants';
 import type { components } from '../../types/api';
-import { List, useTable, DeleteButton, ShowButton } from '@refinedev/antd';
+import { List, useTable, DeleteButton } from '@refinedev/antd';
 import { Result, Table, Space } from 'antd';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 
 type Job = components['schemas']['Job'];
 
@@ -50,7 +51,11 @@ export function JobList() {
 					showSizeChanger: true,
 					showTotal: (total) => t('common.totalItems', { total })
 				}}>
-				<Table.Column dataIndex="id" title={t('jobs.id')} responsive={['sm', 'md', 'lg', 'xl', 'xxl']} />
+				<Table.Column
+					dataIndex="id"
+					title={t('jobs.id')}
+					render={(id: string) => <Link to={`/jobs/show/${id}`}>{id}</Link>}
+				/>
 				<Table.Column
 					dataIndex="flow"
 					title={t('jobs.flow')}
@@ -85,7 +90,6 @@ export function JobList() {
 						const status = inferJobStatus(record);
 						return (
 							<Space>
-								<ShowButton hideText size="small" type="link" recordItemId={record.id} />
 								{(status === 'pending' || status === 'running') && (
 									<CancelJobButton
 										hideText
