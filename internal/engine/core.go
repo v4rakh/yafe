@@ -268,13 +268,7 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 		log.Debug().Msgf("Executing step %d/%d", i+1, len(flow.Steps))
 		timeout, limited := stepTimeout(step.GetTimeout(), e.StepTimeout)
 		if err = executeStep(ctx, resolvedStep, timeout, runID, state); err != nil {
-			if errors.Is(err, errStepTimeout) {
-				if limited {
-					return fmt.Errorf("%w: at step %d: timed out after %s, yafe's limit for steps", ErrStepExecution, i+1, timeout)
-				}
-				return fmt.Errorf("%w: at step %d: timed out after %s", ErrStepExecution, i+1, timeout)
-			}
-			return fmt.Errorf("%w: at step %d: %s", ErrStepExecution, i+1, stepSecrets.Mask(err.Error()))
+			return stepError(err, i+1, timeout, limited, stepSecrets)
 		}
 
 		// Collect outputs after successful execution
@@ -288,6 +282,18 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 }
 
 var errStepTimeout = errors.New("step timed out")
+
+// stepError describes the failure err of step number n, without the secrets of the step.
+func stepError(err error, n int, timeout time.Duration, limited bool, secrets *SecretManager) error {
+	switch {
+	case errors.Is(err, errStepTimeout) && limited:
+		return fmt.Errorf("%w: at step %d: timed out after %s, yafe's limit for steps", ErrStepExecution, n, timeout)
+	case errors.Is(err, errStepTimeout):
+		return fmt.Errorf("%w: at step %d: timed out after %s", ErrStepExecution, n, timeout)
+	default:
+		return fmt.Errorf("%w: at step %d: %s", ErrStepExecution, n, secrets.Mask(err.Error()))
+	}
+}
 
 // stepTimeout returns the shorter of the step's own timeout and yafe's limit, ignoring 0, and whether the limit won.
 func stepTimeout(own, limit time.Duration) (time.Duration, bool) {
