@@ -161,7 +161,7 @@ func TestFileAuthenticator_Authenticate(t *testing.T) {
 		auth, err := NewFileAuthenticator(authFile)
 		require.NoError(t, err)
 
-		user := auth.Authenticate("secret-key")
+		user := auth.Authenticate(t.Context(), "secret-key")
 
 		require.NotNil(t, user)
 		assert.Equal(t, "admin", user.Name)
@@ -174,7 +174,7 @@ func TestFileAuthenticator_Authenticate(t *testing.T) {
 		auth, err := NewFileAuthenticator(authFile)
 		require.NoError(t, err)
 
-		user := auth.Authenticate("wrong-key")
+		user := auth.Authenticate(t.Context(), "wrong-key")
 
 		assert.Nil(t, user)
 	})
@@ -185,7 +185,7 @@ func TestFileAuthenticator_Authenticate(t *testing.T) {
 		auth, err := NewFileAuthenticator(authFile)
 		require.NoError(t, err)
 
-		user := auth.Authenticate("")
+		user := auth.Authenticate(t.Context(), "")
 
 		assert.Nil(t, user)
 	})
@@ -197,7 +197,7 @@ func TestFileAuthenticator_Authenticate(t *testing.T) {
 		auth, err := NewFileAuthenticator(authFile)
 		require.NoError(t, err)
 
-		user := auth.Authenticate("key2")
+		user := auth.Authenticate(t.Context(), "key2")
 
 		require.NotNil(t, user)
 		assert.Equal(t, "user2", user.Name)
@@ -253,7 +253,7 @@ func TestInlineAuthenticator_Authenticate(t *testing.T) {
 		auth, err := NewInlineAuthenticator("admin", string(hash), "jobs:read")
 		require.NoError(t, err)
 
-		user := auth.Authenticate("my-api-key")
+		user := auth.Authenticate(t.Context(), "my-api-key")
 
 		require.NotNil(t, user)
 		assert.Equal(t, "admin", user.Name)
@@ -264,7 +264,7 @@ func TestInlineAuthenticator_Authenticate(t *testing.T) {
 		auth, err := NewInlineAuthenticator("admin", string(hash), "jobs:read")
 		require.NoError(t, err)
 
-		user := auth.Authenticate("wrong-key")
+		user := auth.Authenticate(t.Context(), "wrong-key")
 
 		assert.Nil(t, user)
 	})
@@ -281,7 +281,7 @@ func TestMultiAuthenticator(t *testing.T) {
 		multi := NewMultiAuthenticator(auth1, auth2)
 
 		// Authenticate with second user's key
-		user := multi.Authenticate("key2")
+		user := multi.Authenticate(t.Context(), "key2")
 
 		require.NotNil(t, user)
 		assert.Equal(t, "user2", user.Name)
@@ -295,7 +295,7 @@ func TestMultiAuthenticator(t *testing.T) {
 
 		multi := NewMultiAuthenticator(auth1, auth2)
 
-		user := multi.Authenticate("shared-key")
+		user := multi.Authenticate(t.Context(), "shared-key")
 
 		require.NotNil(t, user)
 		assert.Equal(t, "user1", user.Name) // First one wins
@@ -307,7 +307,7 @@ func TestMultiAuthenticator(t *testing.T) {
 
 		multi := NewMultiAuthenticator(auth1)
 
-		user := multi.Authenticate("wrong-key")
+		user := multi.Authenticate(t.Context(), "wrong-key")
 
 		assert.Nil(t, user)
 	})

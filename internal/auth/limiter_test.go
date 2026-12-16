@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -19,7 +20,7 @@ type countingAuthenticator struct {
 	delay                      time.Duration
 }
 
-func (a *countingAuthenticator) Authenticate(key string) *User {
+func (a *countingAuthenticator) Authenticate(_ context.Context, key string) *User {
 	a.calls.Add(1)
 	running := a.running.Add(1)
 	defer a.running.Add(-1)

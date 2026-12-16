@@ -61,7 +61,7 @@ func (u *User) ValidateKey(key string) bool {
 // Authenticator validates API keys and returns the associated user.
 type Authenticator interface {
 	// Authenticate returns user if key is valid, nil otherwise.
-	Authenticate(key string) *User
+	Authenticate(ctx context.Context, key string) *User
 }
 
 // HashKey generates a bcrypt hash for an API key.

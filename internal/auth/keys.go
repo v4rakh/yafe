@@ -155,7 +155,7 @@ func (m *KeyManager) Delete(ctx context.Context, id string) error {
 }
 
 // Authenticate returns the user of a valid, unexpired key.
-func (m *KeyManager) Authenticate(key string) *User {
+func (m *KeyManager) Authenticate(ctx context.Context, key string) *User {
 	rest, ok := strings.CutPrefix(key, keyPrefix)
 	if !ok {
 		return nil
@@ -165,7 +165,7 @@ func (m *KeyManager) Authenticate(key string) *User {
 		return nil
 	}
 
-	stored, err := m.store.Get(context.Background(), id)
+	stored, err := m.store.Get(ctx, id)
 	if err != nil {
 		if !errors.Is(err, ErrKeyNotFound) {
 			log.Error().Err(err).Msg("Failed to read API key")

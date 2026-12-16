@@ -35,15 +35,15 @@ func TestKeyManager_CreateAndAuthenticate(t *testing.T) {
 	assert.True(t, strings.HasPrefix(secret, keyPrefix+key.ID+"_"))
 	assert.LessOrEqual(t, len(secret)-len(keyPrefix+key.ID+"_"), 72, "bcrypt only reads 72 bytes")
 
-	user := store.Authenticate(secret)
+	user := store.Authenticate(t.Context(), secret)
 	require.NotNil(t, user)
 	assert.Equal(t, "key:deploy", user.Name)
 	assert.Equal(t, []Role{RoleJobswrite}, user.Roles)
 
-	assert.Nil(t, store.Authenticate(secret+"x"))
-	assert.Nil(t, store.Authenticate(keyPrefix+key.ID))
-	assert.Nil(t, store.Authenticate(keyPrefix+"0000000000000000_"+strings.TrimPrefix(secret, keyPrefix+key.ID+"_")))
-	assert.Nil(t, store.Authenticate("some-file-key"))
+	assert.Nil(t, store.Authenticate(t.Context(), secret+"x"))
+	assert.Nil(t, store.Authenticate(t.Context(), keyPrefix+key.ID))
+	assert.Nil(t, store.Authenticate(t.Context(), keyPrefix+"0000000000000000_"+strings.TrimPrefix(secret, keyPrefix+key.ID+"_")))
+	assert.Nil(t, store.Authenticate(t.Context(), "some-file-key"))
 }
 
 func TestKeyManager_Persists(t *testing.T) {
@@ -61,7 +61,7 @@ func TestKeyManager_Persists(t *testing.T) {
 
 	reloaded := newKeyManager(t, path)
 	assert.Equal(t, []APIKey{key}, listKeys(t, reloaded))
-	assert.NotNil(t, reloaded.Authenticate(secret))
+	assert.NotNil(t, reloaded.Authenticate(t.Context(), secret))
 }
 
 // Secrets are base64url, so they can start with or contain _; only the first _ after the prefix ends the id.
@@ -73,9 +73,9 @@ func TestKeyManager_SecretWithUnderscores(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, store.store.Create(t.Context(), StoredKey{APIKey: APIKey{ID: id, Name: "deploy"}, Hash: string(hash)}))
 
-	assert.NotNil(t, store.Authenticate(keyPrefix+id+"_"+secret))
-	assert.Nil(t, store.Authenticate(keyPrefix+id+secret), "the separator is required")
-	assert.Nil(t, store.Authenticate(keyPrefix+id+"_"+strings.TrimPrefix(secret, "_")))
+	assert.NotNil(t, store.Authenticate(t.Context(), keyPrefix+id+"_"+secret))
+	assert.Nil(t, store.Authenticate(t.Context(), keyPrefix+id+secret), "the separator is required")
+	assert.Nil(t, store.Authenticate(t.Context(), keyPrefix+id+"_"+strings.TrimPrefix(secret, "_")))
 
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
@@ -91,10 +91,10 @@ func TestKeyManager_UpdateAndDelete(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "renamed", updated.Name)
 	assert.Equal(t, key.CreatedAt, updated.CreatedAt)
-	assert.Equal(t, []Role{RoleFlowsread}, store.Authenticate(secret).Roles)
+	assert.Equal(t, []Role{RoleFlowsread}, store.Authenticate(t.Context(), secret).Roles)
 
 	require.NoError(t, store.Delete(t.Context(), key.ID))
-	assert.Nil(t, store.Authenticate(secret))
+	assert.Nil(t, store.Authenticate(t.Context(), secret))
 	assert.ErrorIs(t, store.Delete(t.Context(), key.ID), ErrKeyNotFound)
 	_, err = store.Update(t.Context(), key.ID, "x", nil, nil)
 	assert.ErrorIs(t, err, ErrKeyNotFound)
@@ -122,10 +122,10 @@ func TestKeyManager_Expired(t *testing.T) {
 	future := time.Now().Add(time.Hour)
 	key, secret, err := store.Create(t.Context(), "deploy", nil, &future, "")
 	require.NoError(t, err)
-	require.NotNil(t, store.Authenticate(secret))
+	require.NotNil(t, store.Authenticate(t.Context(), secret))
 
 	expire(t, store, key.ID)
-	assert.Nil(t, store.Authenticate(secret))
+	assert.Nil(t, store.Authenticate(t.Context(), secret))
 }
 
 // expire lets a key expire without counting as a change, as time passing does.

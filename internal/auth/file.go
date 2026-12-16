@@ -165,7 +165,7 @@ func parseLine(line string) (*User, error) {
 }
 
 // Authenticate finds a user by API key.
-func (a *FileAuthenticator) Authenticate(key string) *User {
+func (a *FileAuthenticator) Authenticate(_ context.Context, key string) *User {
 	a.mu.RLock()
 	users := a.users // reload replaces the slice, so no lock is needed during the slow key checks
 	a.mu.RUnlock()
@@ -210,7 +210,7 @@ func NewInlineAuthenticator(name, hash, roles string) (*InlineAuthenticator, err
 }
 
 // Authenticate validates the API key.
-func (a *InlineAuthenticator) Authenticate(key string) *User {
+func (a *InlineAuthenticator) Authenticate(_ context.Context, key string) *User {
 	if a.user.ValidateKey(key) {
 		return a.user
 	}
@@ -239,9 +239,9 @@ func (a *MultiAuthenticator) Generation() uint64 {
 }
 
 // Authenticate tries each authenticator in order.
-func (a *MultiAuthenticator) Authenticate(key string) *User {
+func (a *MultiAuthenticator) Authenticate(ctx context.Context, key string) *User {
 	for _, auth := range a.authenticators {
-		if user := auth.Authenticate(key); user != nil {
+		if user := auth.Authenticate(ctx, key); user != nil {
 			return user
 		}
 	}

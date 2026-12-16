@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -19,7 +20,7 @@ func newMockAuthenticator(users map[string]*User) *mockAuthenticator {
 	return &mockAuthenticator{users: users}
 }
 
-func (m *mockAuthenticator) Authenticate(key string) *User {
+func (m *mockAuthenticator) Authenticate(_ context.Context, key string) *User {
 	return m.users[key]
 }
 

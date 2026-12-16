@@ -27,7 +27,7 @@ type testAuthenticator struct {
 	users map[string]*auth.User
 }
 
-func (a *testAuthenticator) Authenticate(key string) *auth.User {
+func (a *testAuthenticator) Authenticate(_ context.Context, key string) *auth.User {
 	return a.users[key]
 }
 

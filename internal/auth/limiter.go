@@ -109,7 +109,7 @@ func (l *loginLimiter) authenticate(r *http.Request, key string) (*User, error) 
 	}
 
 	generation := l.generation()
-	user := l.auth.Authenticate(key)
+	user := l.auth.Authenticate(r.Context(), key)
 
 	l.mu.Lock()
 	defer l.mu.Unlock()
