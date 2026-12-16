@@ -1,4 +1,5 @@
 import { KeyValueInputList } from '../../components/KeyValueInputList';
+import { PlayCircleOutlined } from '@ant-design/icons';
 import { Create } from '@refinedev/antd';
 import { useCreate, useNavigation } from '@refinedev/core';
 import { Form, App, Typography } from 'antd';
@@ -63,7 +64,14 @@ export function FlowRun() {
 	return (
 		<Create
 			title={t('flows.runFlow', { name: flowName })}
-			saveButtonProps={{ loading: isLoading, children: t('flows.run'), onClick: () => form.submit() }}
+			saveButtonProps={{
+				loading: isLoading,
+				children: t('flows.run'),
+				color: 'green',
+				variant: 'solid',
+				icon: <PlayCircleOutlined />,
+				onClick: () => form.submit()
+			}}
 			goBack={null}
 			headerButtons={false}>
 			<div style={{ marginBottom: 16 }}>
