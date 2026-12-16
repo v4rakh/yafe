@@ -4,7 +4,6 @@ import { Form, Input } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 const defaultFlowContent = `runs-on: host
-name: my-flow
 steps:
   - name: hello
     kind: shell

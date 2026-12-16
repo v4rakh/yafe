@@ -610,7 +610,6 @@ export interface components {
 			/**
 			 * @description YAML content of the flow definition
 			 * @example runs-on: host
-			 *     name: my-workflow
 			 *     steps:
 			 *       - name: hello
 			 *         kind: shell
@@ -622,8 +621,7 @@ export interface components {
 		AddFlowRequest: {
 			/**
 			 * @description YAML content of the flow definition
-			 * @example name: my-workflow
-			 *     steps:
+			 * @example steps:
 			 *       - name: hello
 			 *         kind: shell
 			 *         cmd: echo "Hello, World!"

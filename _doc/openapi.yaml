@@ -1426,7 +1426,6 @@ components:
           description: YAML content of the flow definition
           example: |
             runs-on: host
-            name: my-workflow
             steps:
               - name: hello
                 kind: shell
@@ -1442,7 +1441,6 @@ components:
           type: string
           description: YAML content of the flow definition
           example: |
-            name: my-workflow
             steps:
               - name: hello
                 kind: shell

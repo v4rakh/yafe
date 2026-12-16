@@ -16,8 +16,7 @@ func TestFileFlowRegistry_Rename_Integration(t *testing.T) {
 		t.Fatalf("Error creating registry: %v", err)
 	}
 
-	content := []byte(`version: "1"
-name: old-flow
+	content := []byte(`runs-on: host
 steps:
   - name: test
     kind: shell
