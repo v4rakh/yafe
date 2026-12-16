@@ -42,7 +42,7 @@ func TestKeyManager_CreateAndAuthenticate(t *testing.T) {
 
 	assert.Nil(t, store.Authenticate(secret+"x"))
 	assert.Nil(t, store.Authenticate(keyPrefix+key.ID))
-	assert.Nil(t, store.Authenticate(keyPrefix+"0000000000000000_"+strings.Split(secret, "_")[2]))
+	assert.Nil(t, store.Authenticate(keyPrefix+"0000000000000000_"+strings.TrimPrefix(secret, keyPrefix+key.ID+"_")))
 	assert.Nil(t, store.Authenticate("some-file-key"))
 }
 
@@ -57,11 +57,29 @@ func TestKeyManager_Persists(t *testing.T) {
 	assert.Equal(t, os.FileMode(0600), info.Mode().Perm())
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
-	assert.NotContains(t, string(data), strings.Split(secret, "_")[2], "the secret must not be stored")
+	assert.NotContains(t, string(data), strings.TrimPrefix(secret, keyPrefix+key.ID+"_"), "the secret must not be stored")
 
 	reloaded := newKeyManager(t, path)
 	assert.Equal(t, []APIKey{key}, listKeys(t, reloaded))
 	assert.NotNil(t, reloaded.Authenticate(secret))
+}
+
+// Secrets are base64url, so they can start with or contain _; only the first _ after the prefix ends the id.
+func TestKeyManager_SecretWithUnderscores(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "keys.json")
+	store := newKeyManager(t, path)
+	const id, secret = "0123456789abcdef", "_lead_inner"
+	hash, err := HashKey(secret)
+	require.NoError(t, err)
+	require.NoError(t, store.store.Create(t.Context(), StoredKey{APIKey: APIKey{ID: id, Name: "deploy"}, Hash: string(hash)}))
+
+	assert.NotNil(t, store.Authenticate(keyPrefix+id+"_"+secret))
+	assert.Nil(t, store.Authenticate(keyPrefix+id+secret), "the separator is required")
+	assert.Nil(t, store.Authenticate(keyPrefix+id+"_"+strings.TrimPrefix(secret, "_")))
+
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), secret, "the secret must not be stored")
 }
 
 func TestKeyManager_UpdateAndDelete(t *testing.T) {
