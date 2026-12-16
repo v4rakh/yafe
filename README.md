@@ -412,7 +412,7 @@ yafe auth hash
 
 ```
 # Comments start with #
-admin:$2a$10$...:jobs:read,jobs:write,flows:read,flows:write,schedules:read,schedules:write
+admin:$2a$10$...:jobs:read,jobs:write,flows:read,flows:write,schedules:read,schedules:write,keys:read,keys:write,secrets:read,secrets:use,secrets:write
 viewer:$2a$10$...:jobs:read,flows:read,schedules:read
 deployer:$2a$10$...:jobs:write,flows:read
 ```
@@ -631,7 +631,7 @@ services:
             - YAFE_AUTH_HTTP=true
             - YAFE_AUTH_USER=admin
             - YAFE_AUTH_KEY=$$2a$$10$$... # bcrypt hash (escape $ with $$)
-            - YAFE_AUTH_ROLE=jobs:read,jobs:write,flows:read,flows:write,schedules:read,schedules:write
+            - YAFE_AUTH_ROLE=jobs:read,jobs:write,flows:read,flows:write,schedules:read,schedules:write,keys:read,keys:write,secrets:read,secrets:use,secrets:write
             - YAFE_CLEANUP_DONE=24h
             - YAFE_CLEANUP_FAILED=168h
 
