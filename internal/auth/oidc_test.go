@@ -209,13 +209,13 @@ func TestMiddleware_BearerToken(t *testing.T) {
 	keys := newMockAuthenticator(map[string]*User{"key": {Name: "keyuser"}})
 
 	t.Run("valid token", func(t *testing.T) {
-		rec := serve(handler(keys, &mockTokenVerifier{user: &User{Name: "alice"}}), "Authorization", "bearer abc")
+		rec := serve(handler(keys, &mockTokenVerifier{user: &User{Name: "alice"}}), "Authorization", "bearer a.b.c")
 		assert.Equal(t, http.StatusOK, rec.Code)
 		assert.Equal(t, "alice", rec.Body.String())
 	})
 
 	t.Run("invalid token", func(t *testing.T) {
-		rec := serve(handler(keys, &mockTokenVerifier{err: errors.New("bad")}), "Authorization", "Bearer abc")
+		rec := serve(handler(keys, &mockTokenVerifier{err: errors.New("bad")}), "Authorization", "Bearer a.b.c")
 		assert.Equal(t, http.StatusUnauthorized, rec.Code)
 	})
 
@@ -231,24 +231,38 @@ func TestMiddleware_BearerToken(t *testing.T) {
 	})
 
 	t.Run("token without tokens configured", func(t *testing.T) {
-		rec := serve(handler(keys, nil), "Authorization", "Bearer abc")
+		rec := serve(handler(keys, nil), "Authorization", "Bearer a.b.c")
 		assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	})
+
+	t.Run("API key as bearer token", func(t *testing.T) {
+		for name, tokens := range map[string]TokenVerifier{"with tokens": &mockTokenVerifier{}, "without tokens": nil} {
+			rec := serve(handler(keys, tokens), "Authorization", "Bearer key")
+			assert.Equal(t, http.StatusOK, rec.Code, name)
+			assert.Equal(t, "keyuser", rec.Body.String(), name)
+		}
+	})
+
+	t.Run("invalid API key as bearer token", func(t *testing.T) {
+		rec := serve(handler(keys, &mockTokenVerifier{user: &User{Name: "alice"}}), "Authorization", "Bearer other")
+		assert.Equal(t, http.StatusUnauthorized, rec.Code)
+		assert.Contains(t, rec.Body.String(), "invalid API key")
 	})
 
 	t.Run("invalid tokens count as failed logins", func(t *testing.T) {
 		calls := 0
 		h := handler(keys, verifierFunc(func() (*User, error) { calls++; return nil, errors.New("bad") }))
 		for range DefaultMaxFailures {
-			assert.Equal(t, http.StatusUnauthorized, serve(h, "Authorization", "Bearer abc").Code)
+			assert.Equal(t, http.StatusUnauthorized, serve(h, "Authorization", "Bearer a.b.c").Code)
 		}
-		assert.Equal(t, http.StatusTooManyRequests, serve(h, "Authorization", "Bearer abc").Code)
+		assert.Equal(t, http.StatusTooManyRequests, serve(h, "Authorization", "Bearer a.b.c").Code)
 		assert.Equal(t, DefaultMaxFailures, calls)
 	})
 
 	t.Run("expired tokens don't count as failed logins", func(t *testing.T) {
 		h := handler(keys, verifierFunc(func() (*User, error) { return nil, &oidc.TokenExpiredError{} }))
 		for range DefaultMaxFailures + 1 {
-			assert.Equal(t, http.StatusUnauthorized, serve(h, "Authorization", "Bearer abc").Code)
+			assert.Equal(t, http.StatusUnauthorized, serve(h, "Authorization", "Bearer a.b.c").Code)
 		}
 	})
 }

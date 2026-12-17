@@ -501,6 +501,12 @@ interface or with `/api/v1/keys`, for integrations. A key can only get roles its
 looks like `yafe_<id>_<secret>` and is used like any other API key. Changes apply immediately. Keys are stored with
 bcrypt hashes in `YAFE_AUTH_KEYS_FILE`; the auth file and `YAFE_AUTH_USER` keep working as before.
 
+**Sending API keys:**
+
+Clients send an API key as `X-Api-Key` header, or as `Authorization: Bearer` for clients which can't set other
+headers. A bearer token shaped like a JWT (three parts separated by dots) is checked as single sign-on token instead,
+so keys sent this way must not contain two dots.
+
 **Without authentication:**
 
 Websites you visit can't use your browser to access yafe. For this, yafe only accepts requests to IP addresses,

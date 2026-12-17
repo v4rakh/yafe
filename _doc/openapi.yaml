@@ -1127,8 +1127,7 @@ components:
     BearerAuth:
       type: http
       scheme: bearer
-      bearerFormat: JWT
-      description: Access token of the identity provider, when the server is started with --auth-oidc-issuer-url.
+      description: Access token of the identity provider, when the server is started with --auth-oidc-issuer-url. An API key which isn't shaped like a JWT (three parts separated by dots) is accepted here as well.
 
   schemas:
     Role:

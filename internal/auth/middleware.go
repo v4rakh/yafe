@@ -29,7 +29,8 @@ func writeError(w http.ResponseWriter, code int, message string) {
 }
 
 // Middleware returns HTTP middleware for authentication.
-// A bearer token is checked by tokens, an API key by auth, and either of them may be nil.
+// A bearer token shaped like a JWT is checked by tokens, an API key by auth, and either of them may be nil. The API
+// key is read from the X-Api-Key header, or from a bearer token which isn't shaped like a JWT.
 // If both are nil and required is false, all requests pass through.
 // If both are nil and required is true, all requests are rejected.
 // Otherwise, requests with valid credentials get user in context.
@@ -40,6 +41,14 @@ func Middleware(auth Authenticator, tokens TokenVerifier, required bool, limits 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			key := r.Header.Get(HeaderAPIKey)
+			token, isBearer := bearerToken(r)
+			// clients such as MCP clients may only send bearer tokens, access tokens are told apart by their JWT shape
+			if isBearer && (tokens == nil || strings.Count(token, ".") != 2) {
+				if key == "" {
+					key = token
+				}
+				isBearer = false
+			}
 
 			// No auth configured
 			if auth == nil && tokens == nil {
@@ -57,7 +66,7 @@ func Middleware(auth Authenticator, tokens TokenVerifier, required bool, limits 
 				return
 			}
 
-			if token, ok := bearerToken(r); ok && tokens != nil {
+			if isBearer {
 				user, err := limiter.verify(r, tokens, token)
 				if errors.Is(err, errTooManyLogins) {
 					log.Warn().
