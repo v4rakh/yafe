@@ -41,7 +41,7 @@ func setupSecretsServer(t *testing.T) (*Server, *secrets.Manager) {
 		"flow-writer":    {Name: "flow-writer", Roles: flows},
 		"secrets-user":   {Name: "secrets-user", Roles: append(flows, auth.RoleSecretsuse)},
 	}}
-	return New(nil, reg, nil, Config{Auth: users, Secrets: store}, nil), store
+	return New(nil, reg, nil, Config{Auth: users, Secrets: store, MCP: true}, nil), store
 }
 
 func TestSecrets_Lifecycle(t *testing.T) {

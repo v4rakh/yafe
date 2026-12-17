@@ -27,7 +27,7 @@ func setupScheduleServer(t *testing.T) *Server {
 	schedStore, err := scheduler.NewFileStore(filepath.Join(tmpDir, "schedules"))
 	require.NoError(t, err)
 
-	return New(q, reg, scheduler.New(schedStore, q, reg), Config{}, nil)
+	return New(q, reg, scheduler.New(schedStore, q, reg), Config{MCP: true}, nil)
 }
 
 // The happy path runs in the daemon end-to-end test, these are the answers to requests which fail.

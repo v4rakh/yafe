@@ -23,6 +23,7 @@ import (
 	"git.myservermanager.com/varakh/yafe/internal/scheduler"
 	"git.myservermanager.com/varakh/yafe/internal/secrets"
 	"git.myservermanager.com/varakh/yafe/internal/telemetry"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
@@ -60,6 +61,8 @@ type Config struct {
 
 	AllowedHosts []string // Domains the HTTP server is reachable at, only checked when Auth is nil
 	MaxBodySize  int64    // Limit for API request bodies in bytes (0 = DefaultMaxBodySize)
+	Version      string   // reported to MCP clients
+	MCP          bool     // Serve the MCP server at /api/v1/mcp
 
 	// Auth configuration
 	SocketAuth bool               // Require auth for Unix socket
@@ -84,6 +87,8 @@ type Server struct {
 	httpHandler   http.Handler
 	config        Config
 	frontendFS    fs.FS
+	mcpHandler    http.Handler
+	mcpSchemas    *mcp.SchemaCache // spares inferring the tools' schemas for each request's server
 }
 
 func New(q queue.Queue, reg registry.FlowRegistry, sched scheduler.Service, config Config, frontendFS fs.FS) *Server {
@@ -93,6 +98,17 @@ func New(q queue.Queue, reg registry.FlowRegistry, sched scheduler.Service, conf
 		scheduler:  sched,
 		config:     config,
 		frontendFS: frontendFS,
+	}
+	if config.MCP {
+		s.mcpSchemas = mcp.NewSchemaCache()
+		s.mcpHandler = mcp.NewStreamableHTTPHandler(s.mcpServer, &mcp.StreamableHTTPOptions{
+			Stateless:                    true,
+			JSONResponse:                 true,
+			PropagateRequestCancellation: true,
+			// browserProtection checks the Host header without credentials, this check would turn away reverse
+			// proxies on the same host
+			DisableLocalhostProtection: true,
+		})
 	}
 
 	// A nil pointer in the interface would count as configured
@@ -146,6 +162,11 @@ func (s *Server) buildHandler(authenticator auth.Authenticator, tokens auth.Toke
 		auth.RequireRole(auth.RoleFlowswrite)(http.HandlerFunc(s.handleDeleteFlow)))
 	apiMux.Handle("POST /api/v1/flows/{name}/rename",
 		auth.RequireRole(auth.RoleFlowswrite)(http.HandlerFunc(s.handleRenameFlow)))
+
+	// MCP server, whose tools check the roles themselves
+	if s.mcpHandler != nil {
+		apiMux.Handle("/api/v1/mcp", s.mcpHandler)
+	}
 
 	// Profile endpoint (no specific role required, just valid auth)
 	apiMux.HandleFunc("GET /api/v1/profile", s.handleProfile)

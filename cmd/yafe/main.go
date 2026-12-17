@@ -65,6 +65,7 @@ const (
 	flagHTTPMaxBodySize    = "http-max-body-size"
 	flagMetrics            = "metrics"
 	flagMetricsListen      = "metrics-listen"
+	flagMCP                = "mcp"
 
 	// Client connection flags (for jobs/flows commands)
 	flagClientSocket = "socket"
@@ -131,6 +132,7 @@ const (
 	envHTTPMaxBodySize      = "YAFE_HTTP_MAX_BODY_SIZE"
 	envMetricsEnabled       = "YAFE_METRICS_ENABLED"
 	envMetricsListen        = "YAFE_METRICS_LISTEN"
+	envMCPEnabled           = "YAFE_MCP_ENABLED"
 	envQueueDir             = "YAFE_QUEUE_DIR"
 	envFlowsDir             = "YAFE_FLOWS_DIR"
 	envSchedulesDir         = "YAFE_SCHEDULES_DIR"
@@ -431,6 +433,11 @@ var serveCmd = &cli.Command{
 			Value:   "127.0.0.1:9090",
 			Usage:   "metrics listen address (only used when --metrics is enabled)",
 			Sources: cli.EnvVars(envMetricsListen),
+		},
+		&cli.BoolFlag{
+			Name:    flagMCP,
+			Usage:   "serve an MCP server for AI agents at /api/v1/mcp",
+			Sources: cli.EnvVars(envMCPEnabled),
 		},
 		&cli.StringFlag{
 			Name:    flagQueueDir,
@@ -901,6 +908,8 @@ var serveCmd = &cli.Command{
 			HTTPAddr:     httpAddr,
 			MetricsAddr:  metricsAddr,
 			MaxBodySize:  maxBodySize,
+			Version:      Version,
+			MCP:          cmd.Bool(flagMCP),
 			AllowedHosts: cmd.StringSlice(flagHTTPAllowedHosts),
 			SocketAuth:   socketAuth,
 			HTTPAuth:     httpAuth,

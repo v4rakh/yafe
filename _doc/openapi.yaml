@@ -44,6 +44,39 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/v1/mcp:
+    post:
+      summary: MCP server
+      description: |
+        Model Context Protocol server over streamable HTTP, stateless and answering in JSON. It offers tools for flows,
+        jobs and schedules, only those the user's roles allow. See the MCP specification for the JSON-RPC messages.
+        Only served when the server is started with --mcp (YAFE_MCP_ENABLED).
+      operationId: mcp
+      tags:
+        - MCP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: JSON-RPC request or notification
+      responses:
+        '200':
+          description: JSON-RPC response
+          content:
+            application/json:
+              schema:
+                type: object
+        '202':
+          description: Notification accepted
+        '401':
+          description: Authentication required but no valid API key provided
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /api/v1/auth/config:
     get:
       summary: Get how to sign in
@@ -1598,3 +1631,5 @@ tags:
     description: Schedule management operations for automated job triggers
   - name: Secrets
     description: Secrets stored by yafe and granted to flows
+  - name: MCP
+    description: Model Context Protocol server for AI agents

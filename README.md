@@ -146,6 +146,31 @@ steps:
 
 See [OpenAPI specification](_doc/openapi.yaml) for the full API specification.
 
+### MCP
+
+With `YAFE_MCP_ENABLED=true`, the daemon serves an [MCP](https://modelcontextprotocol.io) server at `/api/v1/mcp`
+(streamable HTTP, stateless), so AI agents can work with flows, jobs and schedules. It authenticates like the REST API;
+MCP clients send the API key as `Authorization: Bearer`:
+
+```shell
+claude mcp add --transport http yafe https://yafe.example.com/api/v1/mcp --header "Authorization: Bearer $KEY"
+```
+
+An agent only gets the tools its roles allow:
+
+| Tool                                                                            | Role              |
+| ------------------------------------------------------------------------------- | ----------------- |
+| `list_flows`, `get_flow`                                                        | `flows:read`      |
+| `put_flow`, `delete_flow`, `rename_flow`                                        | `flows:write`     |
+| `list_jobs`, `get_job`, `get_job_logs`                                          | `jobs:read`       |
+| `run_flow`, `cancel_job`, `delete_job`                                          | `jobs:write`      |
+| `list_schedules`                                                                | `schedules:read`  |
+| `create_schedule`, `update_schedule`, `delete_schedule`, `set_schedule_enabled` | `schedules:write` |
+
+Give agents an API key of their own with only the roles they need. Flows run any command on the host, and an agent
+which reads job logs or flows may follow instructions planted in them. `run_flow` waits up to `wait_seconds` (at most
+300) for the job to finish; keep that below the timeout of a reverse proxy in front of yafe.
+
 ## YAML Schema Reference
 
 This outlines the full specification of a flow and which keywords you can use in your YAML file. Flows with other
@@ -348,6 +373,7 @@ steps:
 | `YAFE_HTTP_MAX_BODY_SIZE`          | Maximum size of API request bodies in bytes, larger ones get `413`                      | `5242880` (5 MB)       |
 | `YAFE_METRICS_ENABLED`             | Serve Prometheus metrics under `/metrics` on their own listener                         | `false`                |
 | `YAFE_METRICS_LISTEN`              | Metrics listen address (`:9090` in the docker image)                                    | `127.0.0.1:9090`       |
+| `YAFE_MCP_ENABLED`                 | Serve an MCP server for AI agents at `/api/v1/mcp`, see [MCP](#mcp)                     | `false`                |
 | `YAFE_QUEUE_DIR`                   | Queue directory                                                                         | `<state>/queue`        |
 | `YAFE_FLOWS_DIR`                   | Flows directory                                                                         | `<state>/flows`        |
 | `YAFE_CLEANUP_DONE`                | Retention for completed jobs, `0` keeps them                                            | `168h` (7 days)        |

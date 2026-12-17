@@ -26,6 +26,28 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/mcp': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * MCP server
+		 * @description Model Context Protocol server over streamable HTTP, stateless and answering in JSON. It offers tools for flows,
+		 *     jobs and schedules, only those the user's roles allow. See the MCP specification for the JSON-RPC messages.
+		 *     Only served when the server is started with --mcp (YAFE_MCP_ENABLED).
+		 */
+		post: operations['mcp'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/auth/config': {
 		parameters: {
 			query?: never;
@@ -795,6 +817,46 @@ export interface operations {
 			};
 			/** @description Too many failed logins, applies to all endpoints */
 			429: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorResponse'];
+				};
+			};
+		};
+	};
+	mcp: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': Record<string, never>;
+			};
+		};
+		responses: {
+			/** @description JSON-RPC response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': Record<string, never>;
+				};
+			};
+			/** @description Notification accepted */
+			202: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Authentication required but no valid API key provided */
+			401: {
 				headers: {
 					[name: string]: unknown;
 				};

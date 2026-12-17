@@ -88,6 +88,7 @@ func setupTestServerWithAuth(t *testing.T) (*Server, *testAuthenticator) {
 		SocketAuth: true,
 		HTTPAuth:   true,
 		Auth:       authenticator,
+		MCP:        true,
 	}, nil)
 
 	return srv, authenticator
@@ -786,6 +787,7 @@ func setupE2EEnvironment(t *testing.T) *testEnvironment {
 		SocketPath: filepath.Join(tmpDir, "yafe.sock"),
 		SocketAuth: false,
 		HTTPAuth:   false,
+		MCP:        true,
 	}, nil)
 
 	ctx, cancel := context.WithCancel(context.Background())
