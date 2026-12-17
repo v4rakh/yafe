@@ -1,0 +1,104 @@
+{{- if gt (int .Values.replicaCount) 1 }}
+{{- fail "replicaCount > 1 is not supported, yafe must be the only process using its data, use env.YAFE_WORKERS instead" }}
+{{- end }}
+{{- $authFile := or .Values.authFile.users .Values.authFile.existingSecret }}
+{{- if and $authFile .Values.env.YAFE_AUTH_USER }}
+{{- fail "authFile replaces env.YAFE_AUTH_USER, set it to null" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "yafe.fullname" . }}
+  labels:
+    {{- include "yafe.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  {{- /* a rolling update would run the old and the new pod on the same data */}}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "yafe.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "yafe.selectorLabels" . | nindent 8 }}
+      {{- if not .Values.existingSecret }}
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+      {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: yafe
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ include "yafe.port" . }}
+          env:
+            {{- if $authFile }}
+            - name: YAFE_AUTH_FILE
+              value: /etc/yafe/auth
+            {{- end }}
+            {{- range $name, $value := .Values.env }}
+            - name: {{ $name }}
+              {{- /* Helm reads YAML numbers as floats, toString renders 1048576 as 1.048576e+06 */}}
+              value: {{ ternary $value ($value | toJson) (kindIs "string" $value) | quote }}
+            {{- end }}
+          envFrom:
+            - secretRef:
+                name: {{ include "yafe.secretName" . }}
+          readinessProbe:
+            httpGet:
+              path: /api/v1/auth/config
+              port: http
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            {{- /* steps write temporary files, the root filesystem is read-only */}}
+            - name: tmp
+              mountPath: /tmp
+            {{- if $authFile }}
+            {{- /* a directory, not subPath, so changes of the Secret reach yafe */}}
+            - name: auth-file
+              mountPath: /etc/yafe
+              readOnly: true
+            {{- end }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "yafe.claimName" . }}
+        - name: tmp
+          emptyDir: {}
+        {{- if $authFile }}
+        - name: auth-file
+          secret:
+            secretName: {{ include "yafe.authFileSecretName" . }}
+            items:
+              - key: auth
+                path: auth
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

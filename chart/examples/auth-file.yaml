@@ -1,0 +1,13 @@
+env:
+  # null drops the defaults of values.yaml, the auth file replaces them
+  YAFE_AUTH_USER: null
+  YAFE_AUTH_ROLE: null
+
+# holds YAFE_SECRETS_KEY
+existingSecret: yafe
+
+# hashes from yafe auth hash
+authFile:
+  users: |
+    admin:$2a$10$...:jobs:read,jobs:write,flows:read,flows:write,schedules:read,schedules:write,keys:read,keys:write,secrets:read,secrets:use,secrets:write
+    deployer:$2a$10$...:jobs:write,flows:read

@@ -1,0 +1,30 @@
+# The identity provider runs outside this chart.
+env:
+  YAFE_WORKERS: 4
+  YAFE_CLEANUP_DONE: 24h
+  YAFE_SH_CSP_ENABLED: true
+  YAFE_SH_HSTS_ENABLED: true
+  # the ingress controller's pod network, so the login limiter sees client addresses
+  YAFE_AUTH_TRUSTED_PROXIES: 10.0.0.0/8
+  # null drops the defaults of values.yaml
+  YAFE_AUTH_USER: null
+  YAFE_AUTH_ROLE: null
+  YAFE_AUTH_OIDC_ISSUER_URL: https://idp.example.com/realms/yafe
+  YAFE_AUTH_OIDC_CLIENT_ID: yafe
+
+# holds YAFE_SECRETS_KEY, which enables the secret store
+existingSecret: yafe
+
+persistence:
+  storageClassName: longhorn
+  size: 5Gi
+
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - yafe.example.com
+  tls:
+    - secretName: yafe-tls
+      hosts:
+        - yafe.example.com

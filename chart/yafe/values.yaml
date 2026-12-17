@@ -1,0 +1,75 @@
+# yafe keeps its state in plain files on the volume and must be the only process using it, so 0 or 1.
+# Use env.YAFE_WORKERS to run several jobs at the same time.
+replicaCount: 1
+
+image:
+  repository: git.myservermanager.com/varakh/yafe
+  # defaults to the chart's appVersion
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# Plain environment variables of yafe, see the configuration table of the README for all of them.
+# YAFE_HTTP_LISTEN also sets the container port.
+# Credentials enable API keys, and together with YAFE_SECRETS_KEY the secret store.
+env:
+  YAFE_AUTH_USER: admin
+  YAFE_AUTH_ROLE: jobs:read,jobs:write,flows:read,flows:write,schedules:read,schedules:write,keys:read,keys:write,secrets:read,secrets:use,secrets:write
+
+# Secret environment variables of yafe, e.g. YAFE_SECRETS_KEY or YAFE_AUTH_KEY (from yafe auth hash).
+# YAFE_SECRETS_KEY (openssl rand -base64 32) encrypts the secret store: keep it stable, there is no way to change it.
+secretEnv: {}
+
+# An existing Secret whose keys are environment variables of yafe, used instead of secretEnv.
+existingSecret: ""
+
+# Users in the auth file format of the README, used instead of env.YAFE_AUTH_USER. Changes apply without a restart.
+authFile:
+  users: ""
+  # an existing Secret with the auth file in the key "auth", used instead of users
+  existingSecret: ""
+
+# Volume for /data: flows, jobs, schedules, API keys, secrets and cached tool downloads.
+# It is kept on uninstall.
+persistence:
+  # an existing PersistentVolumeClaim, used instead of the chart's
+  existingClaim: ""
+  storageClassName: ""
+  # ReadWriteOncePod keeps a second pod off the volume, use ReadWriteOnce where the storage lacks it
+  accessModes:
+    - ReadWriteOncePod
+  size: 1Gi
+
+service:
+  type: ClusterIP
+  port: 8080
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - yafe.example.com
+  tls: []
+
+resources: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  # makes the volume writable for the image's user 65532
+  fsGroup: 65532
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

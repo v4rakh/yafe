@@ -1,0 +1,11 @@
+{{- if and .Values.authFile.users (not .Values.authFile.existingSecret) }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "yafe.fullname" . }}-auth-file
+  labels:
+    {{- include "yafe.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  auth: {{ .Values.authFile.users | quote }}
+{{- end }}

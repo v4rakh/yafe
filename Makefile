@@ -17,6 +17,7 @@ WEB_BUILD_DIR = $(shell pwd)/internal/frontend/app/dist
 WEB_NODE_DIR = $(shell pwd)/internal/frontend/app/node_modules
 WEB_COVERAGE_DIR = $(shell pwd)/internal/frontend/app/coverage
 WEB_CI_DIR = $(shell pwd)/internal/frontend/app/ci/*.xml
+CHART_DIR = $(shell pwd)/chart
 
 clean: clean-server clean-web
 clean-server:
@@ -37,12 +38,19 @@ dependencies-server:
 dependencies-web:
 	cd ${WEB_DIR}; $(PNPM) install --frozen-lockfile
 
-checkstyle: checkstyle-web checkstyle-server
+checkstyle: checkstyle-web checkstyle-server checkstyle-chart
 checkstyle-server:
 	golangci-lint cache clean
 	golangci-lint run
 checkstyle-web:
 	cd ${WEB_DIR}; $(PNPM) run checkstyle
+checkstyle-chart:
+	helm lint --strict ${CHART_DIR}/yafe --set secretEnv.YAFE_SECRETS_KEY=lint --set secretEnv.YAFE_AUTH_KEY=lint
+	helm template ${CHART_DIR}/yafe -f ${CHART_DIR}/examples/oidc.yaml >/dev/null
+	helm template ${CHART_DIR}/yafe -f ${CHART_DIR}/examples/auth-file.yaml >/dev/null
+	helm template ${CHART_DIR}/yafe --set existingSecret=lint --set replicaCount=2 2>&1 | grep -q 'replicaCount > 1 is not supported'
+	helm template ${CHART_DIR}/yafe --set existingSecret=lint --set authFile.existingSecret=lint 2>&1 | grep -q 'authFile replaces env.YAFE_AUTH_USER'
+	helm template ${CHART_DIR}/yafe --set secretEnv.YAFE_SECRETS_KEY=lint --set-json secretEnv.YAFE_AUTH_KEY=12345678 --set-json env.YAFE_HTTP_MAX_BODY_SIZE=1048576 | grep -c -e '"12345678"' -e '"1048576"' | grep -qx 2
 
 checkstyle-fix: checkstyle-web-fix checkstyle-server-fix
 checkstyle-server-fix:
@@ -110,7 +118,7 @@ dev-web: dependencies-web
 
 .PHONY: clean clean-server clean-web \
 	dependencies dependencies-server dependencies-web \
-	checkstyle checkstyle-server checkstyle-web \
+	checkstyle checkstyle-server checkstyle-web checkstyle-chart \
 	checkstyle-fix checkstyle-web-fix checkstyle-server-fix \
 	generate \
 	test test-web test-coverage test-binary \

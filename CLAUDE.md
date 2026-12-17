@@ -18,6 +18,7 @@ make test-coverage                         # as in CI: every test, the end-to-en
                                            # binary built with coverage and the race detector, and the browser tests
 make checkstyle-server                     # golangci-lint
 make checkstyle-web                        # eslint, prettier, translations
+make checkstyle-chart                      # helm lint of chart/yafe, which also renders it with chart/examples
 make generate                              # regenerate *_generated.go after changing an ENUM(...) comment
 make build                                 # binary with web interface in bin/
 ```
@@ -45,7 +46,7 @@ Path of a job: API or `scheduler` → `queue.Enqueue` → `queue.Worker` → `en
 - New files in `_doc/examples`: add a test to `internal/server/server_test.go`, they are not picked up automatically.
 - Dependency changes: hashes in `flake.nix` (`vendorHash`, `pnpmDeps`), otherwise `nix build` fails.
 - `@playwright/test`: the version of `playwright-driver` in nixpkgs, whose browsers the devShell provides.
-- Version: `flake.nix`, `main.go` and `package.json`, and on release the tag in the install example of `README.md`.
+- Version: `flake.nix`, `main.go`, `package.json` and `chart/yafe/Chart.yaml`, and on release the tag in the install example of `README.md`.
 
 ## Git
 

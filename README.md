@@ -12,7 +12,7 @@ mirrors and pull requests, issues, and planning are managed there.
 ## Install
 
 You can either **download the binary** for your operating system, use the provided **docker image** (see [container
-usage](#container)), or add yafe as **Nix flakes** input.
+usage](#container)) or **Helm chart** (see [Kubernetes](#kubernetes)), or add yafe as **Nix flakes** input.
 
 ```nix
 # flake.nix
@@ -665,54 +665,43 @@ directory. Do not run several daemons on the same directory, also not on a share
 If yafe stops without finishing its running jobs (crash, `kill -9`, lost node), it marks them as failed on the next
 start. It does not run them again, because steps may not be safe to repeat.
 
-**Kubernetes:** run one replica with a `ReadWriteOncePod` (or `ReadWriteOnce`) volume. `Recreate` stops the old pod
-before the new one starts, so two never share the volume. On `SIGTERM` yafe stops running steps and marks their jobs
-as failed.
+### Kubernetes
 
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-    name: yafe
-spec:
-    replicas: 1
-    strategy:
-        type: Recreate
-    selector:
-        matchLabels:
-            app: yafe
-    template:
-        metadata:
-            labels:
-                app: yafe
-        spec:
-            containers:
-                - name: yafe
-                  image: git.myservermanager.com/varakh/yafe
-                  ports:
-                      - containerPort: 8080
-                  env:
-                      - name: YAFE_WORKERS
-                        value: "4"
-                  volumeMounts:
-                      - name: data
-                        mountPath: /data
-            volumes:
-                - name: data
-                  persistentVolumeClaim:
-                      claimName: yafe-data
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-    name: yafe-data
-spec:
-    accessModes:
-        - ReadWriteOncePod
-    resources:
-        requests:
-            storage: 1Gi
+yafe publishes a Helm chart with every release. It runs one pod with a `PersistentVolumeClaim` for `/data`.
+
+```shell
+helm repo add yafe https://git.myservermanager.com/api/packages/varakh/helm
+helm show values yafe/yafe > values.yaml
+helm install yafe yafe/yafe -f values.yaml
 ```
+
+The chart takes the [configuration](#configuration) of yafe as environment variables: plain ones in `env`, secret ones
+in `secretEnv` or in an `existingSecret` whose keys are the variable names.
+
+By default, the chart enables [API keys](#authentication) and the [secret store](#secret-store) with a user `admin`
+who has every role. It refuses to render without `secretEnv.YAFE_SECRETS_KEY` and `secretEnv.YAFE_AUTH_KEY`, unless
+`existingSecret` is set. Keep the key, yafe doesn't start with another one:
+
+```shell
+cat > secrets.yaml <<EOF
+secretEnv:
+  YAFE_SECRETS_KEY: $(openssl rand -base64 32)
+  YAFE_AUTH_KEY: '$(yafe auth hash)'
+EOF
+helm install yafe yafe/yafe -f values.yaml -f secrets.yaml
+```
+
+Set `authFile.users` to the content of an [auth file](#authentication), or `authFile.existingSecret` to a Secret with
+it in the key `auth`, and `env.YAFE_AUTH_USER` to `null`. Changes to it apply without a restart, once Kubernetes
+updated the mounted Secret. For single sign-on, set the `YAFE_AUTH_OIDC_*` variables in `env`.
+
+As a [single instance](#container), yafe runs as at most one replica, and the chart refuses more. Its `Recreate`
+strategy stops the old pod before the new one starts, and the `ReadWriteOncePod` volume keeps a second pod off it. Use
+`ReadWriteOnce` where the storage lacks `ReadWriteOncePod`. On `SIGTERM` yafe stops running steps and marks their jobs
+as failed. The volume is kept when the chart is uninstalled, `persistence.existingClaim` uses one of your own.
+
+[`chart/examples/oidc.yaml`](chart/examples/oidc.yaml) shows OIDC login and an ingress,
+[`chart/examples/auth-file.yaml`](chart/examples/auth-file.yaml) an auth file.
 
 ### Tracing
 
@@ -793,6 +782,7 @@ Major updates undergo manual review.
         - `flake.nix`: `version`
         - `main.go`: `Version`
         - `package.json`: `version`
+        - `chart/yafe/Chart.yaml`: `version` and `appVersion`
         - `README.md`: tag in the Nix install example
     - Make sure `make clean dependencies checkstyle build-all test-coverage` is fine
     - Make sure `nix build` is fine (you need `nix` for it, update checksums in `flake.nix` if it fails)
@@ -809,5 +799,6 @@ Major updates undergo manual review.
     - `flake.nix`: `version`
     - `main.go`: `Version`
     - `package.json`: `version`
+    - `chart/yafe/Chart.yaml`: `version` and `appVersion`
     - Use `release/` as branch prefix and `release: prepare next cycle...` as commit message
 6. Merge to trunk

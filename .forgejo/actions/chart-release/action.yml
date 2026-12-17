@@ -1,0 +1,34 @@
+inputs:
+  version:
+    description: "version to use"
+    required: true
+    type: string
+  registryFQDN:
+    description: "fqdn of internal registry"
+    type: string
+    required: true
+  registryUser:
+    description: "user name for internal registry"
+    type: string
+    required: true
+  registryPass:
+    description: "password for internal registry"
+    type: string
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Chart - package and push
+      shell: bash
+      env:
+        REGISTRY_FQDN: ${{ inputs.registryFQDN }}
+        REGISTRY_USER: ${{ inputs.registryUser }}
+        REGISTRY_PASS: ${{ inputs.registryPass }}
+        VERSION: ${{ inputs.version }}
+        OWNER: ${{ github.repository_owner }}
+      run: |
+        dist=$(mktemp -d)
+        nix develop --command helm package chart/yafe --version "$VERSION" --app-version "$VERSION" --destination "$dist"
+        printf 'user = "%s:%s"\n' "$REGISTRY_USER" "$REGISTRY_PASS" | curl --fail-with-body --config - \
+          -X POST --upload-file "$dist/yafe-$VERSION.tgz" "https://$REGISTRY_FQDN/api/packages/$OWNER/helm/api/charts"
