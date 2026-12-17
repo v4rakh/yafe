@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -84,24 +85,25 @@ func (s *Server) handleDeleteSecret(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// checkFlowGuard keeps users without secrets:use or secrets:write from changing flows which are granted secrets,
-// which could otherwise send the secrets anywhere. Names without a flow count too, so nobody creates a flow which
-// gets secrets.
-func (s *Server) checkFlowGuard(w http.ResponseWriter, r *http.Request, flows ...string) bool {
-	user := auth.GetUserFromContext(r.Context())
+// errFlowGuarded keeps users without secrets:use or secrets:write from changing flows which are granted secrets,
+// which could otherwise send the secrets anywhere.
+var errFlowGuarded = errors.New("flow is granted stored secrets, changing it requires secrets:use")
+
+// guardFlows returns errFlowGuarded when the user may not change one of flows. Names without a flow count too, so
+// nobody creates a flow which gets secrets.
+func (s *Server) guardFlows(ctx context.Context, flows ...string) error {
+	user := auth.GetUserFromContext(ctx)
 	if s.config.Secrets == nil || user == nil || user.HasRole(auth.RoleSecretsuse) || user.HasRole(auth.RoleSecretswrite) {
-		return true
+		return nil
 	}
-	granted, err := s.config.Secrets.Granted(r.Context(), flows...)
+	granted, err := s.config.Secrets.Granted(ctx, flows...)
 	if err != nil {
-		s.writeSecretError(w, err)
-		return false
+		return err
 	}
 	if granted {
-		s.writeError(w, http.StatusForbidden, "flow is granted stored secrets, changing it requires secrets:use")
-		return false
+		return errFlowGuarded
 	}
-	return true
+	return nil
 }
 
 func (s *Server) writeSecretError(w http.ResponseWriter, err error) {

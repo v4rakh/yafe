@@ -492,45 +492,47 @@ type jobWithStatus struct {
 func (s *Server) handleListJobs(w http.ResponseWriter, r *http.Request) {
 	statusParams := r.URL.Query()["status"]
 
-	// Default to all statuses if none specified
 	var statuses []queue.JobStatus
-	if len(statusParams) == 0 {
-		statuses = queue.JobStatusValues()
-	} else {
-		for _, param := range statusParams {
-			status, err := queue.ParseJobStatus(param)
-			if err != nil {
-				s.writeError(w, http.StatusBadRequest, err.Error())
-				return
-			}
-			statuses = append(statuses, status)
+	for _, param := range statusParams {
+		status, err := queue.ParseJobStatus(param)
+		if err != nil {
+			s.writeError(w, http.StatusBadRequest, err.Error())
+			return
 		}
+		statuses = append(statuses, status)
 	}
 
-	// Collect jobs from all requested statuses
-	var jobs []jobWithStatus
+	jobs, err := s.listJobs(r.Context(), statuses)
+	if err != nil {
+		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to list jobs")
+		s.writeError(w, http.StatusInternalServerError, "failed to list jobs")
+		return
+	}
+
+	s.writeJSON(w, http.StatusOK, jobs)
+}
+
+// listJobs returns the jobs with one of statuses, or all jobs without statuses, newest first.
+func (s *Server) listJobs(ctx context.Context, statuses []queue.JobStatus) ([]jobWithStatus, error) {
+	if len(statuses) == 0 {
+		statuses = queue.JobStatusValues()
+	}
+
+	jobs := []jobWithStatus{}
 	for _, status := range statuses {
-		statusJobs, err := s.queue.ListJobs(r.Context(), status)
+		statusJobs, err := s.queue.ListJobs(ctx, status)
 		if err != nil {
-			log.Error().Ctx(r.Context()).Err(err).Msg("Failed to list jobs")
-			s.writeError(w, http.StatusInternalServerError, "failed to list jobs")
-			return
+			return nil, err
 		}
 		for _, job := range statusJobs {
 			jobs = append(jobs, jobWithStatus{Job: job, Status: status})
 		}
 	}
 
-	// Sort by created_at descending (newest first)
 	sort.Slice(jobs, func(i, j int) bool {
 		return jobs[i].CreatedAt.After(jobs[j].CreatedAt)
 	})
-
-	if jobs == nil {
-		jobs = []jobWithStatus{}
-	}
-
-	s.writeJSON(w, http.StatusOK, jobs)
+	return jobs, nil
 }
 
 func (s *Server) handleGetJob(w http.ResponseWriter, r *http.Request) {
@@ -554,6 +556,9 @@ func (s *Server) handleGetJob(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, jobWithStatus{Job: job, Status: status})
 }
 
+// errLogsNotReady is returned for the logs of jobs which didn't finish yet.
+var errLogsNotReady = errors.New("job logs not yet available")
+
 func (s *Server) handleGetJobLogs(w http.ResponseWriter, r *http.Request) {
 	jobID := r.PathValue("id")
 	if jobID == "" {
@@ -561,32 +566,17 @@ func (s *Server) handleGetJobLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Check if job exists and get its status
-	_, status, err := s.queue.GetJob(r.Context(), jobID)
+	logs, err := s.jobLogs(r.Context(), jobID)
 	if err != nil {
-		if errors.Is(err, queue.ErrJobNotFound) {
+		switch {
+		case errors.Is(err, queue.ErrJobNotFound):
 			s.writeError(w, http.StatusNotFound, "job not found")
-			return
+		case errors.Is(err, errLogsNotReady):
+			s.writeError(w, http.StatusTooEarly, err.Error())
+		default:
+			log.Error().Ctx(r.Context()).Err(err).Msg("Failed to get job logs")
+			s.writeError(w, http.StatusInternalServerError, "failed to get job logs")
 		}
-		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to get job")
-		s.writeError(w, http.StatusInternalServerError, "failed to get job")
-		return
-	}
-
-	// Logs are only available after job completion
-	if status == queue.JobStatusPending || status == queue.JobStatusRunning {
-		s.writeError(w, http.StatusTooEarly, "job logs not yet available")
-		return
-	}
-
-	logs, err := s.queue.GetJobLogs(r.Context(), jobID)
-	if err != nil {
-		if errors.Is(err, queue.ErrJobNotFound) {
-			s.writeError(w, http.StatusNotFound, "job logs not found")
-			return
-		}
-		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to get job logs")
-		s.writeError(w, http.StatusInternalServerError, "failed to get job logs")
 		return
 	}
 
@@ -595,6 +585,18 @@ func (s *Server) handleGetJobLogs(w http.ResponseWriter, r *http.Request) {
 	if _, err := w.Write(logs); err != nil { //nolint:gosec
 		log.Warn().Ctx(r.Context()).Err(err).Str("job_id", jobID).Msg("Failed to write job logs response")
 	}
+}
+
+// jobLogs returns the logs of a finished job.
+func (s *Server) jobLogs(ctx context.Context, jobID string) ([]byte, error) {
+	_, status, err := s.queue.GetJob(ctx, jobID)
+	if err != nil {
+		return nil, err
+	}
+	if status == queue.JobStatusPending || status == queue.JobStatusRunning {
+		return nil, errLogsNotReady
+	}
+	return s.queue.GetJobLogs(ctx, jobID)
 }
 
 func (s *Server) handleDequeue(w http.ResponseWriter, r *http.Request) {
@@ -730,7 +732,7 @@ func (s *Server) handleAddFlow(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req AddFlowRequest
-	if !s.readJSON(w, r, &req) || !s.checkFlowGuard(w, r, flowName) {
+	if !s.readJSON(w, r, &req) {
 		return
 	}
 
@@ -739,18 +741,23 @@ func (s *Server) handleAddFlow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.registry.Add(r.Context(), flowName, []byte(req.Content)); err != nil {
-		if errors.Is(err, registry.ErrInvalidFlowName) {
-			s.writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to add flow")
-		s.writeError(w, http.StatusInternalServerError, "failed to add flow")
+	if err := s.putFlow(r.Context(), flowName, []byte(req.Content)); err != nil {
+		s.writeFlowError(w, r, err, "failed to add flow")
 		return
 	}
-
-	log.Info().Str("flow", flowName).Msg("Flow added")
 	w.WriteHeader(http.StatusCreated)
+}
+
+// putFlow adds or overwrites a flow.
+func (s *Server) putFlow(ctx context.Context, name string, content []byte) error {
+	if err := s.guardFlows(ctx, name); err != nil {
+		return err
+	}
+	if err := s.registry.Add(ctx, name, content); err != nil {
+		return err
+	}
+	log.Info().Ctx(ctx).Str("flow", name).Msg("Flow added")
+	return nil
 }
 
 func (s *Server) handleDeleteFlow(w http.ResponseWriter, r *http.Request) {
@@ -760,33 +767,31 @@ func (s *Server) handleDeleteFlow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !s.checkFlowGuard(w, r, flowName) {
+	if err := s.deleteFlow(r.Context(), flowName); err != nil {
+		s.writeFlowError(w, r, err, "failed to delete flow")
 		return
 	}
+	w.WriteHeader(http.StatusNoContent)
+}
 
-	if err := s.registry.Delete(r.Context(), flowName); err != nil {
-		if errors.Is(err, registry.ErrFlowNotFound) {
-			s.writeError(w, http.StatusNotFound, "flow not found")
-			return
-		}
-		if errors.Is(err, registry.ErrInvalidFlowName) {
-			s.writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to delete flow")
-		s.writeError(w, http.StatusInternalServerError, "failed to delete flow")
-		return
+// deleteFlow deletes a flow together with its secret grants.
+func (s *Server) deleteFlow(ctx context.Context, name string) error {
+	if err := s.guardFlows(ctx, name); err != nil {
+		return err
+	}
+	if err := s.registry.Delete(ctx, name); err != nil {
+		return err
 	}
 
 	// A new flow with the same name must not get the deleted flow's secrets
 	if s.config.Secrets != nil {
-		if err := s.config.Secrets.RemoveFlow(r.Context(), flowName); err != nil {
-			log.Error().Ctx(r.Context()).Err(err).Str("flow", flowName).Msg("Failed to remove secret grants of deleted flow")
+		if err := s.config.Secrets.RemoveFlow(ctx, name); err != nil {
+			log.Error().Ctx(ctx).Err(err).Str("flow", name).Msg("Failed to remove secret grants of deleted flow")
 		}
 	}
 
-	log.Info().Str("flow", flowName).Msg("Flow deleted")
-	w.WriteHeader(http.StatusNoContent)
+	log.Info().Ctx(ctx).Str("flow", name).Msg("Flow deleted")
+	return nil
 }
 
 func (s *Server) handleRenameFlow(w http.ResponseWriter, r *http.Request) {
@@ -805,48 +810,59 @@ func (s *Server) handleRenameFlow(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, http.StatusBadRequest, "new_name is required")
 		return
 	}
-	if !s.checkFlowGuard(w, r, oldName, req.NewName) {
+
+	if err := s.renameFlow(r.Context(), oldName, req.NewName); err != nil {
+		s.writeFlowError(w, r, err, "failed to rename flow")
 		return
 	}
+	w.WriteHeader(http.StatusNoContent)
+}
 
-	if err := s.registry.Rename(r.Context(), oldName, req.NewName); err != nil {
-		if errors.Is(err, registry.ErrFlowNotFound) {
-			s.writeError(w, http.StatusNotFound, "flow not found")
-			return
-		}
-		if errors.Is(err, registry.ErrFlowExists) {
-			s.writeError(w, http.StatusConflict, "flow already exists")
-			return
-		}
-		if errors.Is(err, registry.ErrInvalidFlowName) {
-			s.writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to rename flow")
-		s.writeError(w, http.StatusInternalServerError, "failed to rename flow")
-		return
+// renameFlow renames a flow, and moves its secret grants and schedules along.
+func (s *Server) renameFlow(ctx context.Context, oldName, newName string) error {
+	if err := s.guardFlows(ctx, oldName, newName); err != nil {
+		return err
+	}
+	if err := s.registry.Rename(ctx, oldName, newName); err != nil {
+		return err
 	}
 
 	if s.config.Secrets != nil {
-		if err := s.config.Secrets.RenameFlow(r.Context(), oldName, req.NewName); err != nil {
-			log.Error().Ctx(r.Context()).Err(err).Msg("Failed to move secret grants after flow rename")
+		if err := s.config.Secrets.RenameFlow(ctx, oldName, newName); err != nil {
+			log.Error().Ctx(ctx).Err(err).Msg("Failed to move secret grants after flow rename")
 		}
 	}
 
 	// Update schedule references if scheduler is configured
 	if s.scheduler != nil {
-		if err := s.scheduler.UpdateFlowReferences(r.Context(), oldName, req.NewName); err != nil {
-			log.Warn().Ctx(r.Context()).Err(err).Msg("Failed to update schedule references after flow rename")
+		if err := s.scheduler.UpdateFlowReferences(ctx, oldName, newName); err != nil {
+			log.Warn().Ctx(ctx).Err(err).Msg("Failed to update schedule references after flow rename")
 			// Don't fail the request - flow rename succeeded
 		}
 	}
 
-	log.Info().
+	log.Info().Ctx(ctx).
 		Str("old_name", oldName).
-		Str("new_name", req.NewName).
+		Str("new_name", newName).
 		Msg("Flow renamed")
+	return nil
+}
 
-	w.WriteHeader(http.StatusNoContent)
+// writeFlowError answers with the status code of a flow change's error, or logs it and answers with message.
+func (s *Server) writeFlowError(w http.ResponseWriter, r *http.Request, err error, message string) {
+	switch {
+	case errors.Is(err, errFlowGuarded):
+		s.writeError(w, http.StatusForbidden, err.Error())
+	case errors.Is(err, registry.ErrFlowNotFound):
+		s.writeError(w, http.StatusNotFound, "flow not found")
+	case errors.Is(err, registry.ErrFlowExists):
+		s.writeError(w, http.StatusConflict, "flow already exists")
+	case errors.Is(err, registry.ErrInvalidFlowName):
+		s.writeError(w, http.StatusBadRequest, err.Error())
+	default:
+		log.Error().Ctx(r.Context()).Err(err).Msg(message)
+		s.writeError(w, http.StatusInternalServerError, message)
+	}
 }
 
 // Schedule request/response types
