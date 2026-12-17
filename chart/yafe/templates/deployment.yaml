@@ -43,6 +43,10 @@ spec:
           ports:
             - name: http
               containerPort: {{ include "yafe.port" . }}
+            {{- with include "yafe.metricsPort" . }}
+            - name: metrics
+              containerPort: {{ . }}
+            {{- end }}
           env:
             {{- if $authFile }}
             - name: YAFE_AUTH_FILE

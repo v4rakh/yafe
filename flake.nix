@@ -71,7 +71,7 @@
               "-s"
               "-w"
             ];
-            vendorHash = "sha256-DIaR9+LQnlGE1/F1kGTEUDc3xa0766mnkNoxobt5pmY=";
+            vendorHash = "sha256-rcUP+TMUeg/fEY7HLHBs0uY6+8jZspua3F5nou49KLI=";
 
             preBuild = ''
               mkdir -p internal/frontend/app
@@ -116,6 +116,7 @@
                 "YAFE_SOCKET_ENABLED=false"
                 "YAFE_HTTP_ENABLED=true"
                 "YAFE_HTTP_LISTEN=:8080"
+                "YAFE_METRICS_LISTEN=:9090"
                 "YAFE_QUEUE_DIR=/data/queue"
                 "YAFE_FLOWS_DIR=/data/flows"
                 "YAFE_SCHEDULES_DIR=/data/schedules"
@@ -126,6 +127,7 @@
               ];
               ExposedPorts = {
                 "8080/tcp" = { };
+                "9090/tcp" = { };
               };
               Labels = {
                 "org.opencontainers.image.title" = "YaFE";

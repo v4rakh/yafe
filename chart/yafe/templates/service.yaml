@@ -10,5 +10,10 @@ spec:
     - name: http
       port: {{ .Values.service.port }}
       targetPort: http
+    {{- with include "yafe.metricsPort" . }}
+    - name: metrics
+      port: {{ . }}
+      targetPort: metrics
+    {{- end }}
   selector:
     {{- include "yafe.selectorLabels" . | nindent 4 }}

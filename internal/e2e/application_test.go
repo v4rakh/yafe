@@ -37,6 +37,7 @@ func TestApplication(t *testing.T) {
 	t.Run("daemon restart", testDaemonRestart)
 	t.Run("daemon stop during job", testDaemonStopDuringJob)
 	t.Run("step sandbox", testStepSandbox)
+	t.Run("metrics", testMetrics)
 	t.Run("tracing", testTracing)
 	t.Run("web interface", testWebInterface)
 }

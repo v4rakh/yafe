@@ -63,6 +63,8 @@ const (
 	flagHTTPListen         = "http-listen"
 	flagHTTPAllowedHosts   = "http-allowed-hosts"
 	flagHTTPMaxBodySize    = "http-max-body-size"
+	flagMetrics            = "metrics"
+	flagMetricsListen      = "metrics-listen"
 
 	// Client connection flags (for jobs/flows commands)
 	flagClientSocket = "socket"
@@ -127,6 +129,8 @@ const (
 	envHTTPListen           = "YAFE_HTTP_LISTEN"
 	envHTTPAllowedHosts     = "YAFE_HTTP_ALLOWED_HOSTS"
 	envHTTPMaxBodySize      = "YAFE_HTTP_MAX_BODY_SIZE"
+	envMetricsEnabled       = "YAFE_METRICS_ENABLED"
+	envMetricsListen        = "YAFE_METRICS_LISTEN"
 	envQueueDir             = "YAFE_QUEUE_DIR"
 	envFlowsDir             = "YAFE_FLOWS_DIR"
 	envSchedulesDir         = "YAFE_SCHEDULES_DIR"
@@ -416,6 +420,17 @@ var serveCmd = &cli.Command{
 			Usage:   "maximum size of API request bodies in bytes",
 			Value:   server.DefaultMaxBodySize,
 			Sources: cli.EnvVars(envHTTPMaxBodySize),
+		},
+		&cli.BoolFlag{
+			Name:    flagMetrics,
+			Usage:   "serve Prometheus metrics under /metrics on their own listener",
+			Sources: cli.EnvVars(envMetricsEnabled),
+		},
+		&cli.StringFlag{
+			Name:    flagMetricsListen,
+			Value:   "127.0.0.1:9090",
+			Usage:   "metrics listen address (only used when --metrics is enabled)",
+			Sources: cli.EnvVars(envMetricsListen),
 		},
 		&cli.StringFlag{
 			Name:    flagQueueDir,
@@ -875,10 +890,16 @@ var serveCmd = &cli.Command{
 		}
 		w := queue.NewWorker(q, reg, e, workerConfig)
 
+		var metricsAddr string
+		if cmd.Bool(flagMetrics) {
+			metricsAddr = cmd.String(flagMetricsListen)
+		}
+
 		// Create server with embedded frontend
 		serverConfig := server.Config{
 			SocketPath:   socketPath,
 			HTTPAddr:     httpAddr,
+			MetricsAddr:  metricsAddr,
 			MaxBodySize:  maxBodySize,
 			AllowedHosts: cmd.StringSlice(flagHTTPAllowedHosts),
 			SocketAuth:   socketAuth,

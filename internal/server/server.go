@@ -54,8 +54,9 @@ type SecurityHeadersConfig struct {
 
 // Config holds server configuration.
 type Config struct {
-	SocketPath string // Unix socket path (required)
-	HTTPAddr   string // HTTP address (optional, empty = disabled)
+	SocketPath  string // Unix socket path (required)
+	HTTPAddr    string // HTTP address (optional, empty = disabled)
+	MetricsAddr string // address of the Prometheus metrics server (optional, empty = disabled)
 
 	AllowedHosts []string // Domains the HTTP server is reachable at, only checked when Auth is nil
 	MaxBodySize  int64    // Limit for API request bodies in bytes (0 = DefaultMaxBodySize)
@@ -199,6 +200,10 @@ func (s *Server) buildHandler(authenticator auth.Authenticator, tokens auth.Toke
 	apiHandler = auth.Middleware(authenticator, tokens, required, s.config.LoginLimits)(apiHandler)
 
 	apiHandler = http.MaxBytesHandler(apiHandler, cmp.Or(s.config.MaxBodySize, DefaultMaxBodySize))
+	if s.config.MetricsAddr != "" {
+		// outermost, so requests turned down by auth count too
+		apiHandler = instrumentRequests(apiMux, apiHandler)
+	}
 
 	// Root mux combines API (with auth) and static files (no auth)
 	rootMux := http.NewServeMux()
@@ -317,10 +322,11 @@ func (s *Server) Run(ctx context.Context) error {
 	var unixListener net.Listener
 	var httpServer *http.Server
 	var httpListener net.Listener
+	var metricsServer *http.Server
 	var err error
 
 	// Channel to collect server errors
-	errCh := make(chan error, 2)
+	errCh := make(chan error, 3)
 
 	// Start Unix socket server if configured
 	if s.config.SocketPath != "" {
@@ -376,6 +382,28 @@ func (s *Server) Run(ctx context.Context) error {
 		}()
 	}
 
+	// Start metrics server if configured, on its own address so an ingress for the API does not expose it
+	if s.config.MetricsAddr != "" {
+		lc := &net.ListenConfig{}
+		metricsListener, err := lc.Listen(ctx, "tcp", s.config.MetricsAddr)
+		if err != nil {
+			for _, l := range []net.Listener{unixListener, httpListener} {
+				if l != nil {
+					l.Close() //nolint:errcheck,gosec
+				}
+			}
+			return err
+		}
+		metricsServer = &http.Server{Handler: metricsHandler(), ReadHeaderTimeout: readHeaderTimeout, IdleTimeout: idleTimeout}
+		log.Info().Str("addr", s.config.MetricsAddr).Msg("Serving metrics")
+
+		go func() {
+			if err := metricsServer.Serve(metricsListener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				errCh <- err
+			}
+		}()
+	}
+
 	// Wait for shutdown signal or error
 	select {
 	case <-ctx.Done():
@@ -396,6 +424,11 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	if httpServer != nil {
 		if err := httpServer.Shutdown(shutdownCtx); err != nil && shutdownErr == nil {
+			shutdownErr = err
+		}
+	}
+	if metricsServer != nil {
+		if err := metricsServer.Shutdown(shutdownCtx); err != nil && shutdownErr == nil {
 			shutdownErr = err
 		}
 	}

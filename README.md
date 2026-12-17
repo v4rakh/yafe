@@ -346,6 +346,8 @@ steps:
 | `YAFE_HTTP_LISTEN`                 | HTTP listen address (`:8080` in the docker image)                                       | `127.0.0.1:8080`       |
 | `YAFE_HTTP_ALLOWED_HOSTS`          | Domains yafe is reachable at (comma-separated), required when using one without auth    | -                      |
 | `YAFE_HTTP_MAX_BODY_SIZE`          | Maximum size of API request bodies in bytes, larger ones get `413`                      | `5242880` (5 MB)       |
+| `YAFE_METRICS_ENABLED`             | Serve Prometheus metrics under `/metrics` on their own listener                         | `false`                |
+| `YAFE_METRICS_LISTEN`              | Metrics listen address (`:9090` in the docker image)                                    | `127.0.0.1:9090`       |
 | `YAFE_QUEUE_DIR`                   | Queue directory                                                                         | `<state>/queue`        |
 | `YAFE_FLOWS_DIR`                   | Flows directory                                                                         | `<state>/flows`        |
 | `YAFE_CLEANUP_DONE`                | Retention for completed jobs, `0` keeps them                                            | `168h` (7 days)        |
@@ -702,6 +704,31 @@ as failed. The volume is kept when the chart is uninstalled, `persistence.existi
 
 [`chart/examples/oidc.yaml`](chart/examples/oidc.yaml) shows OIDC login and an ingress,
 [`chart/examples/auth-file.yaml`](chart/examples/auth-file.yaml) an auth file.
+
+### Metrics
+
+With `YAFE_METRICS_ENABLED=true`, `yafe serve` serves [Prometheus](https://prometheus.io) metrics under `/metrics` on a
+listener of its own, `YAFE_METRICS_LISTEN`. It is not protected, so it listens on `127.0.0.1:9090` by default, and on
+`:9090` in the container image. Keep the port off public networks: the chart adds it to the pod and the service, but the
+ingress does not route to it.
+
+Besides the metrics of the Go runtime and the process (`go_*`, `process_*`), there are the requests to the API:
+
+| Metric                               | Labels          | Description                          |
+| ------------------------------------ | --------------- | ------------------------------------ |
+| `yafe_http_requests_total`           | `route`, `code` | API requests by status code          |
+| `yafe_http_request_duration_seconds` | `route`         | Duration of API requests (histogram) |
+
+`route` is the matched route, such as `GET /api/v1/jobs/{id}`, and empty for requests no route matches. There is a
+[Grafana dashboard](_doc/grafana/yafe.json) for these metrics: create a new dashboard and replace its JSON model with the
+file's contents, which keeps the data source selectable.
+
+```yaml
+scrape_configs:
+    - job_name: yafe
+      static_configs:
+          - targets: ["<address of yafe>:9090"]
+```
 
 ### Tracing
 

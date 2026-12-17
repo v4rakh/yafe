@@ -12,6 +12,7 @@ imagePullSecrets: []
 
 # Plain environment variables of yafe, see the configuration table of the README for all of them.
 # YAFE_HTTP_LISTEN also sets the container port.
+# YAFE_METRICS_ENABLED adds the metrics port (YAFE_METRICS_LISTEN) to the pod and the service, the ingress does not route to it.
 # Credentials enable API keys, and together with YAFE_SECRETS_KEY the secret store.
 env:
   YAFE_AUTH_USER: admin

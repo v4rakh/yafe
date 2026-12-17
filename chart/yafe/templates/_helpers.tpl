@@ -30,6 +30,12 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{- regexFind "[0-9]+$" (.Values.env.YAFE_HTTP_LISTEN | default ":8080") -}}
 {{- end -}}
 
+{{- define "yafe.metricsPort" -}}
+{{- if eq (toString .Values.env.YAFE_METRICS_ENABLED) "true" -}}
+{{- regexFind "[0-9]+$" (.Values.env.YAFE_METRICS_LISTEN | default ":9090") -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "yafe.authFileSecretName" -}}
 {{- .Values.authFile.existingSecret | default (printf "%s-auth-file" (include "yafe.fullname" .)) -}}
 {{- end -}}
