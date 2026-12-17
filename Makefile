@@ -8,9 +8,7 @@ CMD_GO_FILES ?= ./cmd/yafe
 export GO111MODULE=on
 
 PNPM ?= pnpm
-GOSEC ?= gosec
 GRYPE ?= grype
-DOCKER ?= docker
 
 BIN_DIR = $(shell pwd)/bin
 TEST_DIR = $(shell pwd)/coverage
@@ -24,7 +22,6 @@ clean: clean-server clean-web
 clean-server:
 	@rm -rf ${BIN_DIR}
 	@rm -rf ${TEST_DIR}
-	@rm -rf coverage.out
 	@$(GO) clean -testcache
 clean-web:
 	@rm -rf ${WEB_BUILD_DIR}
@@ -45,7 +42,7 @@ checkstyle-server:
 	golangci-lint cache clean
 	golangci-lint run
 checkstyle-web:
-	cd ${WEB_DIR}; $(PNPM) checkstyle
+	cd ${WEB_DIR}; $(PNPM) run checkstyle
 
 checkstyle-fix: checkstyle-web-fix checkstyle-server-fix
 checkstyle-server-fix:
@@ -57,6 +54,7 @@ checkstyle-web-fix:
 generate:
 	$(GO) generate ./...
 
+# unit tests only: the end-to-end tests skip without the environment that test-web and test-coverage set
 test:
 	$(GO_TEST) test -race -shuffle on -v ./...
 # only the browser tests, against the binary that TestApplication starts
@@ -88,7 +86,7 @@ security-web:
 build: build-web
 	$(GO) build -tags embed -trimpath -ldflags="-s -w" -o ${BIN_DIR}/yafe-${GOOS}-${GOARCH} ${CMD_GO_FILES}
 build-web: dependencies-web
-	cd ${WEB_DIR}; $(PNPM) build
+	cd ${WEB_DIR}; $(PNPM) run build
 
 build-all: build-freebsd-amd64 build-freebsd-arm64 build-darwin-amd64 build-darwin-arm64 build-linux-amd64 build-linux-arm64
 
@@ -107,7 +105,6 @@ build-linux-arm64: build-web
 
 dev-server:
 	$(GO) run ${CMD_GO_FILES} serve
-
 dev-web: dependencies-web
 	cd ${WEB_DIR}; $(PNPM) start
 

@@ -1,3 +1,6 @@
+### dotenv ###
+.env*
+
 ### Go ###
 bin/
 /yafe
@@ -8,9 +11,6 @@ go.work
 
 ### Nix ###
 result
-
-### env ###
-.env*
 
 ### Release ###
 CHANGELOG.md
@@ -27,6 +27,4 @@ out/
 ### AI ###
 .claude/*local*
 .agents/
-
-### Misc ###
 .plans/

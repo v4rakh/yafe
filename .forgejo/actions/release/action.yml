@@ -14,8 +14,9 @@ runs:
       uses: https://git.myservermanager.com/msm/forgejo-actions-forgejo-release@main
       with:
         url: https://git.myservermanager.com
-        repo: varakh/yafe
+        repo: ${{ github.repository }}
         token: ${{ inputs.token }}
         tag: ${{ inputs.version }}
         direction: upload
         release-dir: bin
+        release-notes: "Release of version '${{ inputs.version }}'."

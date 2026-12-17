@@ -31,7 +31,7 @@ runs:
       run: |
         nix build .#oci
         docker load < result
-        docker tag yafe:build git.myservermanager.com/varakh/yafe:latest
-        docker tag yafe:build git.myservermanager.com/varakh/yafe:${{ inputs.version }}
-        docker push git.myservermanager.com/varakh/yafe:latest
-        docker push git.myservermanager.com/varakh/yafe:${{ inputs.version }}
+        docker tag yafe:build ${{ inputs.registryFQDN }}/${{ github.repository_owner }}/yafe:${{ inputs.version }}
+        docker tag yafe:build ${{ inputs.registryFQDN }}/${{ github.repository_owner }}/yafe:latest
+        docker push ${{ inputs.registryFQDN }}/${{ github.repository_owner }}/yafe:${{ inputs.version }}
+        docker push ${{ inputs.registryFQDN }}/${{ github.repository_owner }}/yafe:latest

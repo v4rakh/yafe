@@ -6,4 +6,4 @@ runs:
       run: |
         nix build .#oci
         docker load < result
-        docker tag yafe:build git.myservermanager.com/varakh/yafe:${{ github.sha }}
+        docker tag yafe:build git.myservermanager.com/${{ github.repository_owner }}/yafe:${{ github.sha }}
