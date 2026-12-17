@@ -181,7 +181,7 @@ func LogAccess(next http.Handler) http.Handler {
 			userName = user.Name
 		}
 
-		log.Info().
+		log.Info().Ctx(r.Context()).
 			Str("user", userName).
 			Str("method", r.Method).
 			Str("path", r.URL.Path).

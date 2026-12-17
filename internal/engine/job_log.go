@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -18,18 +19,18 @@ type jobLog struct {
 	done           chan struct{}
 }
 
-func newJobLog(out io.Writer) (*jobLog, error) {
+func newJobLog(ctx context.Context, out io.Writer) (*jobLog, error) {
 	reader, writer, err := os.Pipe()
 	if err != nil {
 		return nil, fmt.Errorf("creating job log pipe: %w", err)
 	}
 
 	l := &jobLog{maskingWriter: newMaskingWriter(out), reader: reader, writer: writer, done: make(chan struct{})}
-	go l.copy()
+	go l.copy(ctx)
 	return l, nil
 }
 
-func (l *jobLog) copy() {
+func (l *jobLog) copy(ctx context.Context) {
 	defer close(l.done)
 
 	_, err := io.Copy(l.maskingWriter, l.reader)
@@ -37,7 +38,7 @@ func (l *jobLog) copy() {
 		err = l.Flush()
 	}
 	if err != nil {
-		log.Error().Err(err).Msg("Failed to write job log")
+		log.Error().Ctx(ctx).Err(err).Msg("Failed to write job log")
 		// Keep reading, otherwise steps block once the pipe is full
 		_, _ = io.Copy(io.Discard, l.reader)
 	}

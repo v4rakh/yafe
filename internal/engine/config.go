@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"git.myservermanager.com/varakh/yafe/internal/telemetry"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 	"github.com/sethvargo/go-envconfig/v2"
@@ -60,8 +61,8 @@ func ConfigureLogger(ctx context.Context) {
 	}
 
 	if ConfigLogEncodingJson == cfg.Encoding {
-		log.Logger = zerolog.New(os.Stdout).With().Timestamp().Caller().Logger()
+		log.Logger = zerolog.New(os.Stdout).With().Timestamp().Caller().Logger().Hook(telemetry.LogHook{})
 	} else {
-		log.Logger = zerolog.New(zerolog.ConsoleWriter{Out: os.Stdout, TimeFormat: zerolog.TimeFieldFormat, NoColor: !cfg.EncodingColorize}).With().Timestamp().Caller().Logger()
+		log.Logger = zerolog.New(zerolog.ConsoleWriter{Out: os.Stdout, TimeFormat: zerolog.TimeFieldFormat, NoColor: !cfg.EncodingColorize}).With().Timestamp().Caller().Logger().Hook(telemetry.LogHook{})
 	}
 }

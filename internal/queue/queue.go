@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"git.myservermanager.com/varakh/yafe/internal/registry"
+	"git.myservermanager.com/varakh/yafe/internal/telemetry"
 	"github.com/rs/zerolog/log"
 )
 
@@ -56,6 +57,8 @@ type Job struct {
 	EndedAt   *time.Time        `json:"ended_at,omitempty"`
 	Error     string            `json:"error,omitempty"`
 	ExitCode  *int              `json:"exit_code,omitempty"`
+	// TraceParent is the W3C traceparent of the request or schedule which enqueued the job, the parent of its run
+	TraceParent string `json:"traceparent,omitempty"`
 }
 
 type CleanupConfig struct {
@@ -122,10 +125,11 @@ func (q *JobQueue) Enqueue(ctx context.Context, flowName string, inputs map[stri
 	}
 
 	job := &Job{
-		ID:        generateJobID(),
-		Flow:      flowName,
-		Inputs:    inputs,
-		CreatedAt: time.Now().UTC(),
+		ID:          generateJobID(),
+		Flow:        flowName,
+		Inputs:      inputs,
+		CreatedAt:   time.Now().UTC(),
+		TraceParent: telemetry.TraceParent(ctx),
 	}
 
 	if err := q.store.Create(ctx, job); err != nil {

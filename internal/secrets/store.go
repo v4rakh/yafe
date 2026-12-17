@@ -13,6 +13,8 @@ import (
 	"sync"
 
 	"git.myservermanager.com/varakh/yafe/internal/atomicfile"
+	"git.myservermanager.com/varakh/yafe/internal/telemetry"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 // Store persists secrets. Values are encrypted before they reach it, so a store never sees them in plain text.
@@ -68,13 +70,17 @@ func NewFileStore(path string) (*FileStore, error) {
 }
 
 // List returns all secrets, sorted by name.
-func (s *FileStore) List(_ context.Context) ([]StoredSecret, error) {
+func (s *FileStore) List(ctx context.Context) (_ []StoredSecret, err error) {
+	_, span := telemetry.StartOperation(ctx, "secrets.List")
+	defer telemetry.EndOperation(span, &err)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return sortedSecrets(s.secrets), nil
 }
 
-func (s *FileStore) Get(_ context.Context, name string) (StoredSecret, error) {
+func (s *FileStore) Get(ctx context.Context, name string) (_ StoredSecret, err error) {
+	_, span := telemetry.StartOperation(ctx, "secrets.Get", attribute.String("secret.name", name))
+	defer telemetry.EndOperation(span, &err)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -85,7 +91,9 @@ func (s *FileStore) Get(_ context.Context, name string) (StoredSecret, error) {
 	return secret, nil
 }
 
-func (s *FileStore) Create(_ context.Context, secret StoredSecret) error {
+func (s *FileStore) Create(ctx context.Context, secret StoredSecret) (err error) {
+	_, span := telemetry.StartOperation(ctx, "secrets.Create", attribute.String("secret.name", secret.Name))
+	defer telemetry.EndOperation(span, &err)
 	return s.change(func(secrets map[string]StoredSecret) error {
 		if _, found := secrets[secret.Name]; found {
 			return ErrSecretExists
@@ -95,7 +103,9 @@ func (s *FileStore) Create(_ context.Context, secret StoredSecret) error {
 	})
 }
 
-func (s *FileStore) Update(_ context.Context, secret StoredSecret) error {
+func (s *FileStore) Update(ctx context.Context, secret StoredSecret) (err error) {
+	_, span := telemetry.StartOperation(ctx, "secrets.Update", attribute.String("secret.name", secret.Name))
+	defer telemetry.EndOperation(span, &err)
 	return s.change(func(secrets map[string]StoredSecret) error {
 		if _, found := secrets[secret.Name]; !found {
 			return ErrSecretNotFound
@@ -105,7 +115,9 @@ func (s *FileStore) Update(_ context.Context, secret StoredSecret) error {
 	})
 }
 
-func (s *FileStore) Delete(_ context.Context, name string) error {
+func (s *FileStore) Delete(ctx context.Context, name string) (err error) {
+	_, span := telemetry.StartOperation(ctx, "secrets.Delete", attribute.String("secret.name", name))
+	defer telemetry.EndOperation(span, &err)
 	return s.change(func(secrets map[string]StoredSecret) error {
 		if _, found := secrets[name]; !found {
 			return ErrSecretNotFound

@@ -12,6 +12,8 @@ import (
 	"strings"
 
 	"git.myservermanager.com/varakh/yafe/internal/atomicfile"
+	"git.myservermanager.com/varakh/yafe/internal/telemetry"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 const flowFileExtension = ".yaml"
@@ -59,6 +61,8 @@ func (r *FileFlowRegistry) Path(name string) string {
 
 // Exists checks if a flow exists.
 func (r *FileFlowRegistry) Exists(ctx context.Context, name string) bool {
+	_, span := telemetry.StartOperation(ctx, "registry.Exists", attribute.String("flow", name))
+	defer span.End()
 	// Other names could point outside the flows directory
 	if ValidateFlowName(name) != nil {
 		return false
@@ -68,7 +72,9 @@ func (r *FileFlowRegistry) Exists(ctx context.Context, name string) bool {
 }
 
 // List returns the names of all flows which Get can load.
-func (r *FileFlowRegistry) List(ctx context.Context) ([]string, error) {
+func (r *FileFlowRegistry) List(ctx context.Context) (_ []string, err error) {
+	_, span := telemetry.StartOperation(ctx, "registry.List")
+	defer telemetry.EndOperation(span, &err)
 	entries, err := os.ReadDir(r.dir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -93,7 +99,9 @@ func (r *FileFlowRegistry) List(ctx context.Context) ([]string, error) {
 }
 
 // Get returns the content of a flow file.
-func (r *FileFlowRegistry) Get(ctx context.Context, name string) ([]byte, error) {
+func (r *FileFlowRegistry) Get(ctx context.Context, name string) (_ []byte, err error) {
+	_, span := telemetry.StartOperation(ctx, "registry.Get", attribute.String("flow", name))
+	defer telemetry.EndOperation(span, &err)
 	if err := ValidateFlowName(name); err != nil {
 		return nil, err
 	}
@@ -112,7 +120,9 @@ func (r *FileFlowRegistry) Get(ctx context.Context, name string) ([]byte, error)
 }
 
 // Delete removes a flow file.
-func (r *FileFlowRegistry) Delete(ctx context.Context, name string) error {
+func (r *FileFlowRegistry) Delete(ctx context.Context, name string) (err error) {
+	_, span := telemetry.StartOperation(ctx, "registry.Delete", attribute.String("flow", name))
+	defer telemetry.EndOperation(span, &err)
 	if err := ValidateFlowName(name); err != nil {
 		return err
 	}
@@ -130,7 +140,9 @@ func (r *FileFlowRegistry) Delete(ctx context.Context, name string) error {
 }
 
 // Add creates or replaces a flow file.
-func (r *FileFlowRegistry) Add(ctx context.Context, name string, content []byte) error {
+func (r *FileFlowRegistry) Add(ctx context.Context, name string, content []byte) (err error) {
+	_, span := telemetry.StartOperation(ctx, "registry.Add", attribute.String("flow", name))
+	defer telemetry.EndOperation(span, &err)
 	if err := ValidateFlowName(name); err != nil {
 		return err
 	}
@@ -145,7 +157,10 @@ func (r *FileFlowRegistry) Add(ctx context.Context, name string, content []byte)
 
 // Rename renames a flow from oldName to newName. It links the file to the new name first, which unlike a rename fails
 // if that exists, also when it was added meanwhile.
-func (r *FileFlowRegistry) Rename(ctx context.Context, oldName, newName string) error {
+func (r *FileFlowRegistry) Rename(ctx context.Context, oldName, newName string) (err error) {
+	_, span := telemetry.StartOperation(ctx, "registry.Rename", attribute.String("flow", oldName),
+		attribute.String("new_flow", newName))
+	defer telemetry.EndOperation(span, &err)
 	// Validate both names
 	if err := ValidateFlowName(oldName); err != nil {
 		return err

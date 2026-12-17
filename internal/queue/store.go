@@ -15,7 +15,9 @@ import (
 	"time"
 
 	"git.myservermanager.com/varakh/yafe/internal/atomicfile"
+	"git.myservermanager.com/varakh/yafe/internal/telemetry"
 	"github.com/rs/zerolog/log"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 // invalidSuffix marks pending job files which can't be read, so Claim skips them.
@@ -67,11 +69,16 @@ func NewFileStore(baseDir string) (*FileStore, error) {
 	return &FileStore{baseDir: baseDir}, nil
 }
 
-func (s *FileStore) Create(ctx context.Context, job *Job) error {
+func (s *FileStore) Create(ctx context.Context, job *Job) (err error) {
+	_, span := telemetry.StartOperation(ctx, "jobs.Create", attribute.String("job.id", job.ID),
+		attribute.String("flow", job.Flow))
+	defer telemetry.EndOperation(span, &err)
 	return s.writeJob(JobStatusPending, job)
 }
 
-func (s *FileStore) Claim(ctx context.Context) (*Job, error) {
+func (s *FileStore) Claim(ctx context.Context) (_ *Job, err error) {
+	ctx, span := telemetry.StartOperation(ctx, "jobs.Claim")
+	defer telemetry.EndOperation(span, &err)
 	pendingDir := filepath.Join(s.baseDir, JobStatusPending.String())
 	entries, err := os.ReadDir(pendingDir)
 	if err != nil {
@@ -137,7 +144,9 @@ func (s *FileStore) tryClaimJob(ctx context.Context, filename string) (*Job, boo
 	return job, true, nil
 }
 
-func (s *FileStore) List(ctx context.Context, status JobStatus) ([]*Job, error) {
+func (s *FileStore) List(ctx context.Context, status JobStatus) (_ []*Job, err error) {
+	_, span := telemetry.StartOperation(ctx, "jobs.List", attribute.String("job.status", status.String()))
+	defer telemetry.EndOperation(span, &err)
 	dir := filepath.Join(s.baseDir, status.String())
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -167,7 +176,9 @@ func (s *FileStore) List(ctx context.Context, status JobStatus) ([]*Job, error) 
 	return jobs, nil
 }
 
-func (s *FileStore) Get(ctx context.Context, jobID string) (*Job, JobStatus, error) {
+func (s *FileStore) Get(ctx context.Context, jobID string) (_ *Job, _ JobStatus, err error) {
+	_, span := telemetry.StartOperation(ctx, "jobs.Get", attribute.String("job.id", jobID))
+	defer telemetry.EndOperation(span, &err)
 	for _, status := range JobStatusValues() {
 		name, err := s.findJobFile(status, jobID)
 		if err != nil {
@@ -211,7 +222,10 @@ func (s *FileStore) findJobFile(status JobStatus, jobID string) (string, error) 
 	return "", ErrJobNotFound
 }
 
-func (s *FileStore) Delete(ctx context.Context, job *Job, status JobStatus) error {
+func (s *FileStore) Delete(ctx context.Context, job *Job, status JobStatus) (err error) {
+	_, span := telemetry.StartOperation(ctx, "jobs.Delete", attribute.String("job.id", job.ID),
+		attribute.String("job.status", status.String()))
+	defer telemetry.EndOperation(span, &err)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -272,7 +286,10 @@ func (s *FileStore) readJob(status JobStatus, filename string) (*Job, error) {
 
 // Move updates the job file before renaming it to the new status. Readers so see the new status only with the new
 // fields, and a crash leaves the job in one place, at worst with the new fields under the old status.
-func (s *FileStore) Move(ctx context.Context, job *Job, from, to JobStatus) error {
+func (s *FileStore) Move(ctx context.Context, job *Job, from, to JobStatus) (err error) {
+	_, span := telemetry.StartOperation(ctx, "jobs.Move", attribute.String("job.id", job.ID),
+		attribute.String("job.status", to.String()), attribute.String("job.previous_status", from.String()))
+	defer telemetry.EndOperation(span, &err)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -305,13 +322,17 @@ func (s *FileStore) LogFile(jobID string) string {
 }
 
 // CreateLog creates or truncates a job's log file.
-func (s *FileStore) CreateLog(ctx context.Context, jobID string) (io.WriteCloser, error) {
+func (s *FileStore) CreateLog(ctx context.Context, jobID string) (_ io.WriteCloser, err error) {
+	_, span := telemetry.StartOperation(ctx, "jobs.CreateLog", attribute.String("job.id", jobID))
+	defer telemetry.EndOperation(span, &err)
 	//gosec:disable G304 -- Path is constructed from trusted base directory
 	return os.Create(s.LogFile(jobID))
 }
 
 // ReadLog returns the contents of a job's log file.
-func (s *FileStore) ReadLog(ctx context.Context, jobID string) ([]byte, error) {
+func (s *FileStore) ReadLog(ctx context.Context, jobID string) (_ []byte, err error) {
+	_, span := telemetry.StartOperation(ctx, "jobs.ReadLog", attribute.String("job.id", jobID))
+	defer telemetry.EndOperation(span, &err)
 	logPath := s.LogFile(jobID)
 	//gosec:disable G304 -- Path is constructed from trusted base directory
 	data, err := os.ReadFile(logPath)

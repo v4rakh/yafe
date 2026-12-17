@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"context"
+
 	"github.com/rs/zerolog/log"
 )
 
@@ -13,14 +15,14 @@ type RunsOnHost struct {
 func (r *RunsOnHost) Kind() RunsOnKind { return RunsOnKindHost }
 
 // Bootstrap bootstraps necessary prerequisites
-func (r *RunsOnHost) Bootstrap() error {
-	log.Debug().Msg("Bootstrapping host runs-on...")
+func (r *RunsOnHost) Bootstrap(ctx context.Context) error {
+	log.Debug().Ctx(ctx).Msg("Bootstrapping host runs-on...")
 	return nil
 }
 
 // Teardown tears down runs on
-func (r *RunsOnHost) Teardown() error {
-	log.Debug().Msg("Tearing down host runs-on...")
+func (r *RunsOnHost) Teardown(ctx context.Context) error {
+	log.Debug().Ctx(ctx).Msg("Tearing down host runs-on...")
 	return nil
 }
 

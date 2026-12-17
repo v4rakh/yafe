@@ -10,7 +10,10 @@ import (
 
 	"git.myservermanager.com/varakh/yafe/internal/engine"
 	"git.myservermanager.com/varakh/yafe/internal/registry"
+	"git.myservermanager.com/varakh/yafe/internal/telemetry"
 	"github.com/rs/zerolog/log"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 )
 
 type WorkerConfig struct {
@@ -153,9 +156,6 @@ func (w *Worker) doCleanup(ctx context.Context) {
 }
 
 func (w *Worker) processNext(ctx context.Context) (bool, error) {
-	// Results must be stored even when shutdown cancels ctx mid-job
-	storeCtx := context.WithoutCancel(ctx)
-
 	job, err := w.queue.Dequeue(ctx)
 	if err != nil {
 		return false, fmt.Errorf("dequeue: %w", err)
@@ -164,7 +164,18 @@ func (w *Worker) processNext(ctx context.Context) (bool, error) {
 		return false, nil
 	}
 
-	log.Info().
+	// The run continues the trace of the request or schedule which enqueued it
+	ctx, span := telemetry.Tracer.Start(telemetry.WithTraceParent(ctx, job.TraceParent), "job",
+		trace.WithAttributes(attribute.String("job.id", job.ID), attribute.String("flow", job.Flow)))
+	defer span.End()
+	// Results must be stored even when shutdown cancels ctx mid-job
+	storeCtx := context.WithoutCancel(ctx)
+	fail := func(err error) error {
+		telemetry.Fail(span, err)
+		return w.queue.MarkFailed(storeCtx, job, 1, err.Error())
+	}
+
+	log.Info().Ctx(ctx).
 		Str("job_id", job.ID).
 		Str("flow", job.Flow).
 		Msg("Processing job")
@@ -176,14 +187,14 @@ func (w *Worker) processNext(ctx context.Context) (bool, error) {
 
 	data, err := w.registry.Get(storeCtx, job.Flow)
 	if err != nil {
-		log.Error().Err(err).Str("job_id", job.ID).Msg("Failed to read flow")
-		return true, w.queue.MarkFailed(storeCtx, job, 1, err.Error())
+		log.Error().Ctx(ctx).Err(err).Str("job_id", job.ID).Msg("Failed to read flow")
+		return true, fail(err)
 	}
 
 	flow, err := w.engine.LoadBytes(data)
 	if err != nil {
-		log.Error().Err(err).Str("job_id", job.ID).Msg("Failed to load flow")
-		return true, w.queue.MarkFailed(storeCtx, job, 1, err.Error())
+		log.Error().Ctx(ctx).Err(err).Str("job_id", job.ID).Msg("Failed to load flow")
+		return true, fail(err)
 	}
 
 	if flow.StateDir != "" {
@@ -194,8 +205,8 @@ func (w *Worker) processNext(ctx context.Context) (bool, error) {
 
 	logFile, err := w.queue.CreateLog(storeCtx, job.ID)
 	if err != nil {
-		log.Error().Err(err).Str("job_id", job.ID).Msg("Failed to create log file")
-		return true, w.queue.MarkFailed(storeCtx, job, 1, fmt.Sprintf("creating log file: %v", err))
+		log.Error().Ctx(ctx).Err(err).Str("job_id", job.ID).Msg("Failed to create log file")
+		return true, fail(fmt.Errorf("creating log file: %w", err))
 	}
 	defer logFile.Close() //nolint:errcheck
 
@@ -203,21 +214,21 @@ func (w *Worker) processNext(ctx context.Context) (bool, error) {
 	if w.config.Secrets != nil {
 		stored, err := w.config.Secrets(storeCtx, job.Flow)
 		if err != nil {
-			log.Error().Err(err).Str("job_id", job.ID).Msg("Failed to read stored secrets")
-			return true, w.queue.MarkFailed(storeCtx, job, 1, fmt.Sprintf("reading stored secrets: %v", err))
+			log.Error().Ctx(ctx).Err(err).Str("job_id", job.ID).Msg("Failed to read stored secrets")
+			return true, fail(fmt.Errorf("reading stored secrets: %w", err))
 		}
 		opts = append(opts, engine.WithStoredSecrets(stored))
 	}
 
 	if err := w.engine.Run(jobCtx, flow, opts...); err != nil {
 		if errors.Is(context.Cause(jobCtx), ErrJobCanceled) {
-			log.Info().Str("job_id", job.ID).Msg("Job canceled")
-			return true, w.queue.MarkFailed(storeCtx, job, 1, msgCanceled)
+			log.Info().Ctx(ctx).Str("job_id", job.ID).Msg("Job canceled")
+			return true, fail(errors.New(msgCanceled))
 		}
-		log.Error().Err(err).Str("job_id", job.ID).Msg("Flow execution failed")
-		return true, w.queue.MarkFailed(storeCtx, job, 1, err.Error())
+		log.Error().Ctx(ctx).Err(err).Str("job_id", job.ID).Msg("Flow execution failed")
+		return true, fail(err)
 	}
 
-	log.Info().Str("job_id", job.ID).Msg("Job completed successfully")
+	log.Info().Ctx(ctx).Str("job_id", job.ID).Msg("Job completed successfully")
 	return true, w.queue.MarkDone(storeCtx, job, 0)
 }

@@ -54,7 +54,7 @@ func NewToolManager(toolsDir string) *ToolManager {
 }
 
 // Initialize creates the tools' directory.
-func (m *ToolManager) Initialize() error {
+func (m *ToolManager) Initialize(ctx context.Context) error {
 	if err := os.MkdirAll(m.toolsDir, dirMode); err != nil {
 		return fmt.Errorf("creating tools directory %s: %w", m.pathDir, err)
 	}
@@ -63,7 +63,7 @@ func (m *ToolManager) Initialize() error {
 			return fmt.Errorf("creating tool cache directory %s: %w", m.cacheDir, err)
 		}
 	}
-	log.Debug().Msgf("Initialized tools directory at %s", m.pathDir)
+	log.Debug().Ctx(ctx).Msgf("Initialized tools directory at %s", m.pathDir)
 	return nil
 }
 
@@ -76,7 +76,7 @@ func (m *ToolManager) ToolsDir() string {
 func (m *ToolManager) Resolve(ctx context.Context, declarations []ToolDeclaration) error {
 	for _, decl := range declarations {
 		if decl.URL == "" {
-			if err := m.resolvePathTool(decl); err != nil {
+			if err := m.resolvePathTool(ctx, decl); err != nil {
 				return err
 			}
 		} else {
@@ -89,12 +89,12 @@ func (m *ToolManager) Resolve(ctx context.Context, declarations []ToolDeclaratio
 }
 
 // resolvePathTool verifies a tool exists in PATH.
-func (m *ToolManager) resolvePathTool(decl ToolDeclaration) error {
+func (m *ToolManager) resolvePathTool(ctx context.Context, decl ToolDeclaration) error {
 	path, err := exec.LookPath(decl.Name)
 	if err != nil {
 		return fmt.Errorf("%w: %s", ErrToolNotFound, decl.Name)
 	}
-	log.Debug().Msgf("Tool %s found in PATH at %s", decl.Name, path)
+	log.Debug().Ctx(ctx).Msgf("Tool %s found in PATH at %s", decl.Name, path)
 	return nil
 }
 
@@ -114,7 +114,7 @@ func (m *ToolManager) resolveDownloadedTool(ctx context.Context, decl ToolDeclar
 	defer cleanup()
 
 	if isArchiveURL(decl.URL) {
-		if err := extractArchive(src, decl.URL, m.toolsDir, decl.Name, decl.Path); err != nil {
+		if err := extractArchive(ctx, src, decl.URL, m.toolsDir, decl.Name, decl.Path); err != nil {
 			return err
 		}
 	} else {
@@ -129,7 +129,7 @@ func (m *ToolManager) resolveDownloadedTool(ctx context.Context, decl ToolDeclar
 		}
 	}
 
-	log.Debug().Msgf("Tool %s installed at %s", decl.Name, toolPath)
+	log.Debug().Ctx(ctx).Msgf("Tool %s installed at %s", decl.Name, toolPath)
 	return nil
 }
 
@@ -139,12 +139,12 @@ func (m *ToolManager) fetch(ctx context.Context, decl ToolDeclaration, retries i
 	cached := m.cacheDir != "" && decl.SHA256 != ""
 	if cached {
 		path := filepath.Join(m.cacheDir, decl.SHA256)
-		if m.verifyChecksum(path, decl.SHA256) == nil {
-			log.Debug().Msgf("Tool %s found in cache at %s", decl.Name, path)
+		if m.verifyChecksum(ctx, path, decl.SHA256) == nil {
+			log.Debug().Ctx(ctx).Msgf("Tool %s found in cache at %s", decl.Name, path)
 			// The modification time tells PruneToolCache when the entry was last used
 			now := time.Now()
 			if err := os.Chtimes(path, now, now); err != nil {
-				log.Warn().Err(err).Msgf("Failed to mark tool %s as used in the cache", decl.Name)
+				log.Warn().Ctx(ctx).Err(err).Msgf("Failed to mark tool %s as used in the cache", decl.Name)
 			}
 			return path, func() {}, nil
 		}
@@ -163,13 +163,13 @@ func (m *ToolManager) fetch(ctx context.Context, decl ToolDeclaration, retries i
 	tmpFile.Close()                         //nolint:errcheck,gosec
 	remove := func() { os.Remove(tmpPath) } //nolint:errcheck,gosec
 
-	log.Debug().Msgf("Downloading tool %s from %s", decl.Name, decl.URL)
+	log.Debug().Ctx(ctx).Msgf("Downloading tool %s from %s", decl.Name, decl.URL)
 	if err := m.download(ctx, decl.URL, tmpPath, retries); err != nil {
 		remove()
 		return "", nil, err
 	}
 	if decl.SHA256 != "" {
-		if err := m.verifyChecksum(tmpPath, decl.SHA256); err != nil {
+		if err := m.verifyChecksum(ctx, tmpPath, decl.SHA256); err != nil {
 			remove()
 			return "", nil, err
 		}
@@ -254,7 +254,7 @@ func (m *ToolManager) download(ctx context.Context, url, dest string, retries in
 
 	for attempt := 1; attempt <= retries; attempt++ {
 		if attempt > 1 {
-			log.Debug().Msgf("Download retry %d/%d for %s", attempt, retries, url)
+			log.Debug().Ctx(ctx).Msgf("Download retry %d/%d for %s", attempt, retries, url)
 			select {
 			case <-ctx.Done():
 				return fmt.Errorf("%w: %s: %w", ErrToolDownload, url, lastErr)
@@ -276,7 +276,7 @@ func (m *ToolManager) download(ctx context.Context, url, dest string, retries in
 		}
 
 		lastErr = err
-		log.Debug().Msgf("Download attempt %d failed: %v", attempt, err)
+		log.Debug().Ctx(ctx).Msgf("Download attempt %d failed: %v", attempt, err)
 		if ctx.Err() != nil {
 			break
 		}
@@ -313,7 +313,7 @@ func (m *ToolManager) doDownload(ctx context.Context, url, dest string) error {
 }
 
 // verifyChecksum validates file against expected SHA256.
-func (m *ToolManager) verifyChecksum(path, expected string) error {
+func (m *ToolManager) verifyChecksum(ctx context.Context, path, expected string) error {
 	//gosec:disable G304 -- Path is constructed from state dir + tool name
 	file, err := os.Open(path)
 	if err != nil {
@@ -331,12 +331,12 @@ func (m *ToolManager) verifyChecksum(path, expected string) error {
 		return fmt.Errorf("%w: expected %s, got %s", ErrToolChecksum, expected, actual)
 	}
 
-	log.Debug().Msgf("Checksum verified for %s", path)
+	log.Debug().Ctx(ctx).Msgf("Checksum verified for %s", path)
 	return nil
 }
 
 // extractArchive writes the file binaryPath of the archive, downloaded from url, to destDir/toolName.
-func extractArchive(archive, url, destDir, toolName, binaryPath string) error {
+func extractArchive(ctx context.Context, archive, url, destDir, toolName, binaryPath string) error {
 	destPath := filepath.Join(destDir, toolName)
 	var err error
 	if format := archiveFormat(url); format == ".zip" {
@@ -352,7 +352,7 @@ func extractArchive(archive, url, destDir, toolName, binaryPath string) error {
 	if err := os.Chmod(destPath, toolFileMode); err != nil {
 		return fmt.Errorf("making extracted tool %s executable: %w", toolName, err)
 	}
-	log.Debug().Msgf("Extracted %s from archive to %s", binaryPath, destPath)
+	log.Debug().Ctx(ctx).Msgf("Extracted %s from archive to %s", binaryPath, destPath)
 	return nil
 }
 

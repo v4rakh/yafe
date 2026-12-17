@@ -714,6 +714,34 @@ spec:
             storage: 1Gi
 ```
 
+### Tracing
+
+`yafe serve` exports traces over OTLP/HTTP to any backend which takes OTLP, such as Jaeger, Grafana Tempo or an
+OpenTelemetry Collector. Tracing is off unless `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is
+set. The other [OpenTelemetry environment variables](https://opentelemetry.io/docs/languages/sdk-configuration/) apply
+as well, e.g., `OTEL_SERVICE_NAME` (default `yafe`) or `OTEL_TRACES_SAMPLER`.
+`OTEL_BSP_EXPORT_TIMEOUT` (default 30000 ms) limits each export, also of the last spans when `yafe serve` stops. Lower
+it if an unreachable backend must not delay the stop, e.g., beyond the termination grace period of a pod.
+
+```yaml
+env:
+    - name: OTEL_EXPORTER_OTLP_ENDPOINT
+      value: http://jaeger-collector.observability:4318
+```
+
+A job's trace starts at the API request or schedule which enqueued it, and has a span for the tool downloads and one for
+each step. Failed jobs and steps are marked as errors, with the job's error message. Within a trace, reading and writing
+flows, jobs, schedules, API keys and secrets, and checking an API key, have spans of their own. Step commands, outputs
+and logs are not exported. Requests to the API continue the trace of a `traceparent` header, and answer with a
+`traceresponse` header naming their trace. Their spans have the attributes of the
+[HTTP semantic conventions](https://opentelemetry.io/docs/specs/semconv/http/http-spans/), such as the route, the
+client's address and the user agent, but no headers. The profile and the auth configuration, which the web interface
+asks for on every page load, are not traced.
+
+A job's trace is found by the `job.id` attribute of its `job` span, e.g., in Jaeger with the operation `job` and the tag
+`job.id=<id>`, or in Tempo with `{ name = "job" && span.job.id = "<id>" }`. Its trace ID is in the `trace_id` field of
+the daemon's log lines for the job. The web interface's messages for server errors name their trace.
+
 ## Development and contribution
 
 The most straightforward way to get started is by looking into available commands inside the `Makefile`.

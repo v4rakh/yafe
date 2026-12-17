@@ -250,7 +250,7 @@ func TestToolManager_Initialize(t *testing.T) {
 	toolsDir := filepath.Join(tmpDir, "_tools")
 
 	tm := NewToolManager(toolsDir)
-	if err := tm.Initialize(); err != nil {
+	if err := tm.Initialize(t.Context()); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -266,7 +266,7 @@ func TestToolManager_Initialize(t *testing.T) {
 func TestToolManager_ResolvePathTool(t *testing.T) {
 	tmpDir := t.TempDir()
 	tm := NewToolManager(filepath.Join(tmpDir, "_tools"))
-	if err := tm.Initialize(); err != nil {
+	if err := tm.Initialize(t.Context()); err != nil {
 		t.Fatalf("failed to initialize: %v", err)
 	}
 
@@ -280,7 +280,7 @@ func TestToolManager_ResolvePathTool(t *testing.T) {
 func TestToolManager_ResolvePathTool_NotFound(t *testing.T) {
 	tmpDir := t.TempDir()
 	tm := NewToolManager(filepath.Join(tmpDir, "_tools"))
-	if err := tm.Initialize(); err != nil {
+	if err := tm.Initialize(t.Context()); err != nil {
 		t.Fatalf("failed to initialize: %v", err)
 	}
 
@@ -300,7 +300,7 @@ func TestToolManager_DownloadBinary(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	tm := NewToolManager(filepath.Join(tmpDir, "_tools"))
-	if err := tm.Initialize(); err != nil {
+	if err := tm.Initialize(t.Context()); err != nil {
 		t.Fatalf("failed to initialize: %v", err)
 	}
 
@@ -335,7 +335,7 @@ func TestToolManager_DownloadBinary_WithChecksum(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	tm := NewToolManager(filepath.Join(tmpDir, "_tools"))
-	if err := tm.Initialize(); err != nil {
+	if err := tm.Initialize(t.Context()); err != nil {
 		t.Fatalf("failed to initialize: %v", err)
 	}
 
@@ -355,7 +355,7 @@ func TestToolManager_DownloadBinary_ChecksumMismatch(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	tm := NewToolManager(filepath.Join(tmpDir, "_tools"))
-	if err := tm.Initialize(); err != nil {
+	if err := tm.Initialize(t.Context()); err != nil {
 		t.Fatalf("failed to initialize: %v", err)
 	}
 
@@ -383,7 +383,7 @@ func TestToolManager_SharedCache(t *testing.T) {
 		t.Helper()
 		tm := NewToolManager(filepath.Join(t.TempDir(), "_tools"))
 		tm.cacheDir = cacheDir
-		if err := tm.Initialize(); err != nil {
+		if err := tm.Initialize(t.Context()); err != nil {
 			t.Fatalf("failed to initialize: %v", err)
 		}
 		if err := tm.Resolve(t.Context(), []ToolDeclaration{decl}); err != nil {
@@ -507,7 +507,7 @@ func TestToolManager_DownloadTimeout(t *testing.T) {
 
 	tm := NewToolManager(filepath.Join(t.TempDir(), "_tools"))
 	tm.timeout = 50 * time.Millisecond
-	if err := tm.Initialize(); err != nil {
+	if err := tm.Initialize(t.Context()); err != nil {
 		t.Fatalf("failed to initialize: %v", err)
 	}
 
@@ -530,7 +530,7 @@ func TestToolManager_DownloadCanceled(t *testing.T) {
 	defer server.Close()
 
 	tm := NewToolManager(filepath.Join(t.TempDir(), "_tools"))
-	if err := tm.Initialize(); err != nil {
+	if err := tm.Initialize(t.Context()); err != nil {
 		t.Fatalf("failed to initialize: %v", err)
 	}
 
@@ -560,7 +560,7 @@ func TestToolManager_DownloadWithRetries(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	tm := NewToolManager(filepath.Join(tmpDir, "_tools"))
-	if err := tm.Initialize(); err != nil {
+	if err := tm.Initialize(t.Context()); err != nil {
 		t.Fatalf("failed to initialize: %v", err)
 	}
 
@@ -623,7 +623,7 @@ func TestToolManager_ExtractTarGz(t *testing.T) {
 
 	toolsDir := filepath.Join(tmpDir, "_tools")
 	tm := NewToolManager(toolsDir)
-	if err := tm.Initialize(); err != nil {
+	if err := tm.Initialize(t.Context()); err != nil {
 		t.Fatalf("failed to initialize: %v", err)
 	}
 
@@ -698,7 +698,7 @@ func TestExtractArchive_SkipsLinksAndDirectories(t *testing.T) {
 	require.NoError(t, f.Close())
 
 	for archive, url := range map[string]string{tarPath: "https://example.com/tool.tar", zipPath: "https://example.com/tool.zip"} {
-		require.NoError(t, extractArchive(archive, url, dir, "mytool", "mytool"), url)
+		require.NoError(t, extractArchive(t.Context(), archive, url, dir, "mytool", "mytool"), url)
 		data, err := os.ReadFile(filepath.Join(dir, "mytool"))
 		require.NoError(t, err)
 		assert.Equal(t, content, string(data), url)
@@ -740,7 +740,7 @@ func TestToolManager_ExtractZip(t *testing.T) {
 
 	toolsDir := filepath.Join(tmpDir, "_tools")
 	tm := NewToolManager(toolsDir)
-	if err := tm.Initialize(); err != nil {
+	if err := tm.Initialize(t.Context()); err != nil {
 		t.Fatalf("failed to initialize: %v", err)
 	}
 
@@ -800,7 +800,7 @@ func TestToolManager_ExtractArchive_BinaryNotFound(t *testing.T) {
 
 	toolsDir := filepath.Join(tmpDir, "_tools")
 	tm := NewToolManager(toolsDir)
-	if err := tm.Initialize(); err != nil {
+	if err := tm.Initialize(t.Context()); err != nil {
 		t.Fatalf("failed to initialize: %v", err)
 	}
 

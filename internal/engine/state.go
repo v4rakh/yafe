@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -79,7 +80,7 @@ func (s *StateManager) Inputs() map[string]string {
 }
 
 // Initialize creates the state directory structure.
-func (s *StateManager) Initialize() error {
+func (s *StateManager) Initialize(ctx context.Context) error {
 	// A directory which already exists can contain anything, so only remove what is added to it
 	candidates := []string{s.baseDir}
 	if !isMissing(s.baseDir) {
@@ -106,7 +107,7 @@ func (s *StateManager) Initialize() error {
 		return fmt.Errorf("creating outputs directory in %s: %w", s.baseDir, err)
 	}
 
-	log.Debug().Msgf("Initialized state directory at %s", s.baseDir)
+	log.Debug().Ctx(ctx).Msgf("Initialized state directory at %s", s.baseDir)
 	return nil
 }
 
@@ -161,7 +162,7 @@ func (s *StateManager) PrepareStep(stepName string) error {
 
 // CollectOutputs parses the output file and verifies declared outputs exist. It doesn't log values, which can contain
 // secrets.
-func (s *StateManager) CollectOutputs(step Step) error {
+func (s *StateManager) CollectOutputs(ctx context.Context, step Step) error {
 	stepName := step.GetName()
 	outputs := step.GetOutputs()
 
@@ -186,7 +187,7 @@ func (s *StateManager) CollectOutputs(step Step) error {
 				return fmt.Errorf("step %q did not produce variable output %q", stepName, output.Name)
 			}
 			s.outputs[stepName][output.Name] = value
-			log.Debug().Msgf("Collected variable output %s.%s", stepName, output.Name)
+			log.Debug().Ctx(ctx).Msgf("Collected variable output %s.%s", stepName, output.Name)
 
 		case OutputTypeFile:
 			fullPath := filepath.Join(s.baseDir, output.Path)
@@ -202,7 +203,7 @@ func (s *StateManager) CollectOutputs(step Step) error {
 				return fmt.Errorf("checking file output %q: %w", output.Name, err)
 			}
 			s.outputs[stepName][output.Name] = fullPath
-			log.Debug().Msgf("Collected file output %s.%s = %s", stepName, output.Name, fullPath)
+			log.Debug().Ctx(ctx).Msgf("Collected file output %s.%s = %s", stepName, output.Name, fullPath)
 
 		default:
 			return fmt.Errorf("%s is %w", output.Type, ErrInvalidOutputType)
@@ -268,8 +269,8 @@ func (s *StateManager) SetOutput(stepName, outputName, value string) {
 }
 
 // Cleanup removes everything yafe created. A state directory which existed before the run is kept.
-func (s *StateManager) Cleanup() error {
-	log.Debug().Msgf("Cleaning up state directory at %s", s.baseDir)
+func (s *StateManager) Cleanup(ctx context.Context) error {
+	log.Debug().Ctx(ctx).Msgf("Cleaning up state directory at %s", s.baseDir)
 	for _, dir := range s.opened {
 		_ = dir.Close()
 	}

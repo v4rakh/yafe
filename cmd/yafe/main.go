@@ -29,6 +29,7 @@ import (
 	"git.myservermanager.com/varakh/yafe/internal/scheduler"
 	"git.myservermanager.com/varakh/yafe/internal/secrets"
 	"git.myservermanager.com/varakh/yafe/internal/server"
+	"git.myservermanager.com/varakh/yafe/internal/telemetry"
 	"github.com/rs/zerolog/log"
 	"github.com/urfave/cli/v3"
 	"golang.org/x/term"
@@ -834,6 +835,15 @@ var serveCmd = &cli.Command{
 
 		// Configure logging and initialize engine
 		engine.ConfigureLogger(ctx)
+		shutdownTracing, err := telemetry.Setup(ctx, Version)
+		if err != nil {
+			return cli.Exit(fmt.Errorf("failed to set up tracing: %w", err), 1)
+		}
+		defer func() {
+			if err := shutdownTracing(context.WithoutCancel(ctx)); err != nil {
+				log.Warn().Err(err).Msg("Failed to export the last spans")
+			}
+		}()
 		if secretManager == nil {
 			log.Warn().Msgf("$%s not set, secret store disabled", envSecretsKey)
 		}

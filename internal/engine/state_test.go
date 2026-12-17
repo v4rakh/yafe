@@ -26,7 +26,7 @@ func TestStateManager_Initialize(t *testing.T) {
 	tempDir := t.TempDir()
 	sm := NewStateManager(tempDir, "test-run")
 
-	err := sm.Initialize()
+	err := sm.Initialize(t.Context())
 
 	require.NoError(t, err)
 	assert.DirExists(t, tempDir)
@@ -52,7 +52,7 @@ func TestStateManager_OutputFile(t *testing.T) {
 func TestStateManager_PrepareStep(t *testing.T) {
 	tempDir := t.TempDir()
 	sm := NewStateManager(tempDir, "test-run")
-	require.NoError(t, sm.Initialize())
+	require.NoError(t, sm.Initialize(t.Context()))
 
 	err := sm.PrepareStep("build")
 
@@ -64,7 +64,7 @@ func TestStateManager_PrepareStep(t *testing.T) {
 func TestStateManager_CollectOutputs_Variable(t *testing.T) {
 	tempDir := t.TempDir()
 	sm := NewStateManager(tempDir, "test-run")
-	require.NoError(t, sm.Initialize())
+	require.NoError(t, sm.Initialize(t.Context()))
 	require.NoError(t, sm.PrepareStep("build"))
 
 	outputFile := sm.OutputFile("build")
@@ -78,7 +78,7 @@ func TestStateManager_CollectOutputs_Variable(t *testing.T) {
 		},
 	}
 
-	err = sm.CollectOutputs(step)
+	err = sm.CollectOutputs(t.Context(), step)
 
 	require.NoError(t, err)
 	value, found := sm.GetOutput("build", "version")
@@ -89,7 +89,7 @@ func TestStateManager_CollectOutputs_Variable(t *testing.T) {
 func TestStateManager_CollectOutputs_File(t *testing.T) {
 	tempDir := t.TempDir()
 	sm := NewStateManager(tempDir, "test-run")
-	require.NoError(t, sm.Initialize())
+	require.NoError(t, sm.Initialize(t.Context()))
 	require.NoError(t, sm.PrepareStep("build"))
 
 	outputPath := filepath.Join(tempDir, "build", "artifact.zip")
@@ -102,7 +102,7 @@ func TestStateManager_CollectOutputs_File(t *testing.T) {
 		},
 	}
 
-	err := sm.CollectOutputs(step)
+	err := sm.CollectOutputs(t.Context(), step)
 
 	require.NoError(t, err)
 	value, found := sm.GetOutput("build", "artifact")
@@ -113,7 +113,7 @@ func TestStateManager_CollectOutputs_File(t *testing.T) {
 func TestStateManager_CollectOutputs_MissingVariable(t *testing.T) {
 	tempDir := t.TempDir()
 	sm := NewStateManager(tempDir, "test-run")
-	require.NoError(t, sm.Initialize())
+	require.NoError(t, sm.Initialize(t.Context()))
 	require.NoError(t, sm.PrepareStep("build"))
 
 	step := &ShellStep{
@@ -123,7 +123,7 @@ func TestStateManager_CollectOutputs_MissingVariable(t *testing.T) {
 		},
 	}
 
-	err := sm.CollectOutputs(step)
+	err := sm.CollectOutputs(t.Context(), step)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "did not produce variable output")
@@ -132,7 +132,7 @@ func TestStateManager_CollectOutputs_MissingVariable(t *testing.T) {
 func TestStateManager_CollectOutputs_MissingFile(t *testing.T) {
 	tempDir := t.TempDir()
 	sm := NewStateManager(tempDir, "test-run")
-	require.NoError(t, sm.Initialize())
+	require.NoError(t, sm.Initialize(t.Context()))
 	require.NoError(t, sm.PrepareStep("build"))
 
 	step := &ShellStep{
@@ -142,7 +142,7 @@ func TestStateManager_CollectOutputs_MissingFile(t *testing.T) {
 		},
 	}
 
-	err := sm.CollectOutputs(step)
+	err := sm.CollectOutputs(t.Context(), step)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "did not produce file")
@@ -151,7 +151,7 @@ func TestStateManager_CollectOutputs_MissingFile(t *testing.T) {
 func TestStateManager_CollectOutputs_MultipleVariables(t *testing.T) {
 	tempDir := t.TempDir()
 	sm := NewStateManager(tempDir, "test-run")
-	require.NoError(t, sm.Initialize())
+	require.NoError(t, sm.Initialize(t.Context()))
 	require.NoError(t, sm.PrepareStep("build"))
 
 	outputFile := sm.OutputFile("build")
@@ -167,7 +167,7 @@ func TestStateManager_CollectOutputs_MultipleVariables(t *testing.T) {
 		},
 	}
 
-	err = sm.CollectOutputs(step)
+	err = sm.CollectOutputs(t.Context(), step)
 
 	require.NoError(t, err)
 
@@ -193,10 +193,10 @@ func TestStateManager_Cleanup(t *testing.T) {
 	tempDir := t.TempDir()
 	testDir := filepath.Join(tempDir, "yafe-test")
 	sm := NewStateManager(testDir, "test-run")
-	require.NoError(t, sm.Initialize())
+	require.NoError(t, sm.Initialize(t.Context()))
 	require.NoError(t, sm.PrepareStep("build"))
 
-	err := sm.Cleanup()
+	err := sm.Cleanup(t.Context())
 
 	require.NoError(t, err)
 	_, err = os.Stat(testDir)
@@ -206,7 +206,7 @@ func TestStateManager_Cleanup(t *testing.T) {
 func TestStateManager_CollectOutputs_PathTraversal(t *testing.T) {
 	tempDir := t.TempDir()
 	sm := NewStateManager(tempDir, "test-run")
-	require.NoError(t, sm.Initialize())
+	require.NoError(t, sm.Initialize(t.Context()))
 	require.NoError(t, sm.PrepareStep("build"))
 
 	step := &ShellStep{
@@ -216,7 +216,7 @@ func TestStateManager_CollectOutputs_PathTraversal(t *testing.T) {
 		},
 	}
 
-	err := sm.CollectOutputs(step)
+	err := sm.CollectOutputs(t.Context(), step)
 
 	require.Error(t, err)
 	assert.ErrorIs(t, err, ErrPathTraversal)
@@ -229,11 +229,11 @@ func TestStateManager_Cleanup_KeepsExistingDir(t *testing.T) {
 	require.NoError(t, os.Mkdir(filepath.Join(dir, toolsDirName), 0700)) // not created by yafe
 
 	sm := NewStateManager(dir, "test-run")
-	require.NoError(t, sm.Initialize())
+	require.NoError(t, sm.Initialize(t.Context()))
 	require.NoError(t, sm.PrepareStep("empty"))
 	require.NoError(t, sm.PrepareStep("build"))
 	require.NoError(t, os.WriteFile(filepath.Join(sm.StepDir("build"), "artifact"), nil, 0600))
-	require.NoError(t, sm.Cleanup())
+	require.NoError(t, sm.Cleanup(t.Context()))
 
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
@@ -246,12 +246,12 @@ func TestStateManager_Cleanup_KeepsExistingDir(t *testing.T) {
 
 func TestStateManager_CollectOutputs_LongValue(t *testing.T) {
 	sm := NewStateManager(t.TempDir(), "test-run")
-	require.NoError(t, sm.Initialize())
+	require.NoError(t, sm.Initialize(t.Context()))
 	require.NoError(t, sm.PrepareStep("build"))
 	long := strings.Repeat("x", 100<<10)
 	require.NoError(t, os.WriteFile(sm.OutputFile("build"), []byte("cert="+long+"\n"), fileMode))
 
-	require.NoError(t, sm.CollectOutputs(&ShellStep{Name: "build", Outputs: []StepOutput{{Name: "cert", Type: OutputTypeVariable}}}))
+	require.NoError(t, sm.CollectOutputs(t.Context(), &ShellStep{Name: "build", Outputs: []StepOutput{{Name: "cert", Type: OutputTypeVariable}}}))
 	value, _ := sm.GetOutput("build", "cert")
 	assert.Equal(t, long, value)
 }

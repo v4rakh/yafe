@@ -41,6 +41,7 @@
     "created": "Created",
     "enabled": "Enabled",
     "error": "Error",
+    "errorWithTrace": "{{error}} (trace {{traceId}})",
     "inputs": "Inputs",
     "name": "Name",
     "noData": "-",

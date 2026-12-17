@@ -12,7 +12,10 @@ import (
 	"sync"
 	"time"
 
+	"git.myservermanager.com/varakh/yafe/internal/telemetry"
 	"github.com/rs/zerolog/log"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // RunOption configures flow execution.
@@ -72,8 +75,8 @@ func generateRunID() string {
 // RunsOn represents the environment steps are executed on
 type RunsOn interface {
 	Kind() RunsOnKind
-	Bootstrap() error
-	Teardown() error
+	Bootstrap(ctx context.Context) error
+	Teardown(ctx context.Context) error
 	Supports(step Step) bool
 }
 
@@ -152,7 +155,7 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 	}
 
 	runID := generateRunID()
-	log.Debug().Msgf("Executing flow with run ID '%s'", runID)
+	log.Debug().Ctx(ctx).Msgf("Executing flow with run ID '%s'", runID)
 
 	// Initialize state manager
 	state := NewStateManager(flow.StateDir, runID)
@@ -160,12 +163,12 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 	if options.inputs != nil {
 		state.SetInputs(options.inputs)
 	}
-	if err := state.Initialize(); err != nil {
+	if err := state.Initialize(ctx); err != nil {
 		return fmt.Errorf("%w: %w", ErrStateInitialize, err)
 	}
 	defer func() {
-		if err := state.Cleanup(); err != nil {
-			log.Error().Err(err).Msg("State cleanup failed")
+		if err := state.Cleanup(ctx); err != nil {
+			log.Error().Ctx(ctx).Err(err).Msg("State cleanup failed")
 		}
 	}()
 
@@ -191,12 +194,14 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 			}
 			toolManager.toolsDir = fdPath(dir)
 		}
-		if err := toolManager.Initialize(); err != nil {
+		if err := toolManager.Initialize(ctx); err != nil {
 			return fmt.Errorf("initializing tools: %w", err)
 		}
+		toolCtx, span := telemetry.Tracer.Start(ctx, "tools")
 		e.toolCache.RLock()
-		err := toolManager.Resolve(ctx, flow.Tools)
+		err := toolManager.Resolve(toolCtx, flow.Tools)
 		e.toolCache.RUnlock()
+		telemetry.End(span, err)
 		if err != nil {
 			return fmt.Errorf("resolving tools: %w", err)
 		}
@@ -215,23 +220,23 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 	}
 	defer flowSecrets.Clear()
 
-	if err := flow.RunsOn.Bootstrap(); err != nil {
+	if err := flow.RunsOn.Bootstrap(ctx); err != nil {
 		return fmt.Errorf("%w: %w", ErrRunsOnBootstrap, err)
 	}
 	defer func(RunsOn RunsOn) {
-		err := RunsOn.Teardown()
+		err := RunsOn.Teardown(ctx)
 		if err != nil {
-			log.Error().Err(fmt.Errorf("%w: %w", ErrRunsOnTeardown, err)).Msg("RunsOn teardown failed")
+			log.Error().Ctx(ctx).Err(fmt.Errorf("%w: %w", ErrRunsOnTeardown, err)).Msg("RunsOn teardown failed")
 		}
 	}(flow.RunsOn)
 
-	output, err := newJobLog(options.logWriter)
+	output, err := newJobLog(ctx, options.logWriter)
 	if err != nil {
 		return err
 	}
 	defer output.Close()
 	state.SetLogWriter(output.writer)
-	defer state.processes.Stop()
+	defer state.processes.Stop(ctx)
 
 	for i, step := range flow.Steps {
 		// Check for cancellation before each step
@@ -265,19 +270,26 @@ func (e *Engine) Run(ctx context.Context, flow *Flow, opts ...RunOption) error {
 			}
 		}
 
-		log.Debug().Msgf("Executing step %d/%d", i+1, len(flow.Steps))
+		log.Debug().Ctx(ctx).Msgf("Executing step %d/%d", i+1, len(flow.Steps))
 		timeout, limited := stepTimeout(step.GetTimeout(), e.StepTimeout)
-		if err = executeStep(ctx, resolvedStep, timeout, runID, state); err != nil {
-			return stepError(err, i+1, timeout, limited, stepSecrets)
+		stepCtx, span := telemetry.Tracer.Start(ctx, "step",
+			trace.WithAttributes(attribute.Int("step.index", i+1), attribute.String("step.name", stepName)))
+		err = executeStep(stepCtx, resolvedStep, timeout, runID, state)
+		if err != nil {
+			err = stepError(err, i+1, timeout, limited, stepSecrets)
+		}
+		telemetry.End(span, err)
+		if err != nil {
+			return err
 		}
 
 		// Collect outputs after successful execution
-		if err = state.CollectOutputs(step); err != nil {
+		if err = state.CollectOutputs(ctx, step); err != nil {
 			return fmt.Errorf("%w: at step %d: %w", ErrOutputNotProduced, i+1, err)
 		}
 	}
 
-	log.Debug().Msg("Flow execution completed")
+	log.Debug().Ctx(ctx).Msg("Flow execution completed")
 	return nil
 }
 

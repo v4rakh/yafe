@@ -100,15 +100,15 @@ func (s *ShellStep) Execute(ctx context.Context, runID string, state *StateManag
 
 	defer func() {
 		if errRemove := os.Remove(scriptPath); errRemove != nil {
-			log.Warn().Err(errRemove).Msgf("Cleanup for temporary shell step script '%s' failed", scriptPath)
+			log.Warn().Ctx(ctx).Err(errRemove).Msgf("Cleanup for temporary shell step script '%s' failed", scriptPath)
 		} else {
-			log.Debug().Msgf("Cleaned up temporary shell step script '%s'", scriptPath)
+			log.Debug().Ctx(ctx).Msgf("Cleaned up temporary shell step script '%s'", scriptPath)
 		}
 	}()
 
 	defer func(f *os.File) {
 		if errClose := f.Close(); errClose != nil {
-			log.Error().Err(errClose).Msg("Close temporary shell step script")
+			log.Error().Ctx(ctx).Err(errClose).Msg("Close temporary shell step script")
 		}
 	}(scriptFile)
 
@@ -124,7 +124,7 @@ func (s *ShellStep) Execute(ctx context.Context, runID string, state *StateManag
 		return fmt.Errorf("%w for '%s': %w", ErrShellStepTempScriptIO, scriptPath, err)
 	}
 
-	log.Debug().Msgf("Created temporary shell step script '%s'", scriptPath)
+	log.Debug().Ctx(ctx).Msgf("Created temporary shell step script '%s'", scriptPath)
 
 	args := []string{shellShebang, s.Shell, runPath}
 	if sandbox != nil {
@@ -167,7 +167,7 @@ func (s *ShellStep) Execute(ctx context.Context, runID string, state *StateManag
 		)
 	}
 
-	log.Debug().Msgf("Executing temporary shell step '%s' using '%s'", scriptPath, s.Shell)
+	log.Debug().Ctx(ctx).Msgf("Executing temporary shell step '%s' using '%s'", scriptPath, s.Shell)
 
 	if err = cmd.Run(); err != nil {
 		return fmt.Errorf("%w for '%s': %w", ErrShellStepExecution, scriptPath, err)

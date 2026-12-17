@@ -13,6 +13,8 @@ import (
 	"sync"
 
 	"git.myservermanager.com/varakh/yafe/internal/atomicfile"
+	"git.myservermanager.com/varakh/yafe/internal/telemetry"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 // KeyStore persists API keys. Secrets are hashed before they reach it, so a store never sees them.
@@ -68,13 +70,17 @@ func NewFileKeyStore(path string) (*FileKeyStore, error) {
 }
 
 // List returns all keys, sorted by id.
-func (s *FileKeyStore) List(_ context.Context) ([]StoredKey, error) {
+func (s *FileKeyStore) List(ctx context.Context) (_ []StoredKey, err error) {
+	_, span := telemetry.StartOperation(ctx, "keys.List")
+	defer telemetry.EndOperation(span, &err)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return sortedKeys(s.keys), nil
 }
 
-func (s *FileKeyStore) Get(_ context.Context, id string) (StoredKey, error) {
+func (s *FileKeyStore) Get(ctx context.Context, id string) (_ StoredKey, err error) {
+	_, span := telemetry.StartOperation(ctx, "keys.Get", attribute.String("key.id", id))
+	defer telemetry.EndOperation(span, &err)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -85,7 +91,9 @@ func (s *FileKeyStore) Get(_ context.Context, id string) (StoredKey, error) {
 	return key, nil
 }
 
-func (s *FileKeyStore) Create(_ context.Context, key StoredKey) error {
+func (s *FileKeyStore) Create(ctx context.Context, key StoredKey) (err error) {
+	_, span := telemetry.StartOperation(ctx, "keys.Create", attribute.String("key.id", key.ID))
+	defer telemetry.EndOperation(span, &err)
 	return s.change(func(keys map[string]StoredKey) error {
 		if _, found := keys[key.ID]; found {
 			return ErrKeyExists
@@ -95,7 +103,9 @@ func (s *FileKeyStore) Create(_ context.Context, key StoredKey) error {
 	})
 }
 
-func (s *FileKeyStore) Update(_ context.Context, key StoredKey) error {
+func (s *FileKeyStore) Update(ctx context.Context, key StoredKey) (err error) {
+	_, span := telemetry.StartOperation(ctx, "keys.Update", attribute.String("key.id", key.ID))
+	defer telemetry.EndOperation(span, &err)
 	return s.change(func(keys map[string]StoredKey) error {
 		if _, found := keys[key.ID]; !found {
 			return ErrKeyNotFound
@@ -105,7 +115,9 @@ func (s *FileKeyStore) Update(_ context.Context, key StoredKey) error {
 	})
 }
 
-func (s *FileKeyStore) Delete(_ context.Context, id string) error {
+func (s *FileKeyStore) Delete(ctx context.Context, id string) (err error) {
+	_, span := telemetry.StartOperation(ctx, "keys.Delete", attribute.String("key.id", id))
+	defer telemetry.EndOperation(span, &err)
 	return s.change(func(keys map[string]StoredKey) error {
 		if _, found := keys[id]; !found {
 			return ErrKeyNotFound

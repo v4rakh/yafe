@@ -8,8 +8,11 @@ import (
 
 	"git.myservermanager.com/varakh/yafe/internal/queue"
 	"git.myservermanager.com/varakh/yafe/internal/registry"
+	"git.myservermanager.com/varakh/yafe/internal/telemetry"
 	"github.com/robfig/cron/v3"
 	"github.com/rs/zerolog/log"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // cronParser takes standard cron expressions with 5 fields, and 6 with seconds first.
@@ -321,8 +324,10 @@ func (s *Scheduler) removeEntry(name string) {
 
 // scheduleJob is called by cron to enqueue a job. It skips schedules disabled while it waited for the lock.
 func (s *Scheduler) scheduleJob(schedule *Schedule) {
-	// cron runs this outside any request
-	ctx := context.Background()
+	// cron runs this outside any request, so the job's trace starts here
+	ctx, span := telemetry.Tracer.Start(context.Background(), "schedule",
+		trace.WithAttributes(attribute.String("schedule", schedule.Name)))
+	defer span.End()
 	s.writes.Lock()
 	defer s.writes.Unlock()
 
@@ -341,7 +346,8 @@ func (s *Scheduler) scheduleJob(schedule *Schedule) {
 
 	job, err := s.queue.Enqueue(ctx, current.Flow, current.Inputs)
 	if err != nil {
-		log.Error().
+		telemetry.Fail(span, err)
+		log.Error().Ctx(ctx).
 			Err(err).
 			Str("schedule", schedule.Name).
 			Str("flow", current.Flow).

@@ -22,8 +22,10 @@ import (
 	"git.myservermanager.com/varakh/yafe/internal/registry"
 	"git.myservermanager.com/varakh/yafe/internal/scheduler"
 	"git.myservermanager.com/varakh/yafe/internal/secrets"
+	"git.myservermanager.com/varakh/yafe/internal/telemetry"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 const (
@@ -208,7 +210,7 @@ func (s *Server) buildHandler(authenticator auth.Authenticator, tokens auth.Toke
 		rootMux.Handle("/", securityHeadersMiddleware(s.config.SecurityHeaders, spaFileServer(s.frontendFS)))
 	}
 
-	return recoveryMiddleware(rootMux)
+	return telemetry.Middleware(recoveryMiddleware(rootMux))
 }
 
 // recoveryMiddleware catches panics, logs them with a stack trace, and returns a 500 JSON response.
@@ -219,7 +221,7 @@ func recoveryMiddleware(next http.Handler) http.Handler {
 				panicErr := fmt.Errorf("%v", rec)
 				stackTrace := debug.Stack()
 
-				log.Error().
+				log.Error().Ctx(r.Context()).
 					Err(panicErr).
 					Str(zerolog.ErrorStackFieldName, string(stackTrace)).
 					Msg("panic")
@@ -435,12 +437,11 @@ func (s *Server) handleEnqueue(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		log.Error().Err(err).Msg("Failed to enqueue job")
+		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to enqueue job")
 		s.writeError(w, http.StatusInternalServerError, "failed to enqueue job")
 		return
 	}
-
-	log.Info().
+	log.Info().Ctx(r.Context()).
 		Str("job_id", job.ID).
 		Str("flow", job.Flow).
 		Msg("Job enqueued")
@@ -451,6 +452,8 @@ func (s *Server) handleEnqueue(w http.ResponseWriter, r *http.Request) {
 type jobWithStatus struct {
 	*queue.Job
 	Status queue.JobStatus `json:"status"`
+	// TraceParent hides the job's, which only the worker needs: shallower fields win in encoding/json
+	TraceParent string `json:"traceparent,omitempty"`
 }
 
 func (s *Server) handleListJobs(w http.ResponseWriter, r *http.Request) {
@@ -476,7 +479,7 @@ func (s *Server) handleListJobs(w http.ResponseWriter, r *http.Request) {
 	for _, status := range statuses {
 		statusJobs, err := s.queue.ListJobs(r.Context(), status)
 		if err != nil {
-			log.Error().Err(err).Msg("Failed to list jobs")
+			log.Error().Ctx(r.Context()).Err(err).Msg("Failed to list jobs")
 			s.writeError(w, http.StatusInternalServerError, "failed to list jobs")
 			return
 		}
@@ -510,20 +513,12 @@ func (s *Server) handleGetJob(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, http.StatusNotFound, "job not found")
 			return
 		}
-		log.Error().Err(err).Msg("Failed to get job")
+		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to get job")
 		s.writeError(w, http.StatusInternalServerError, "failed to get job")
 		return
 	}
 
-	response := struct {
-		*queue.Job
-		Status queue.JobStatus `json:"status"`
-	}{
-		Job:    job,
-		Status: status,
-	}
-
-	s.writeJSON(w, http.StatusOK, response)
+	s.writeJSON(w, http.StatusOK, jobWithStatus{Job: job, Status: status})
 }
 
 func (s *Server) handleGetJobLogs(w http.ResponseWriter, r *http.Request) {
@@ -540,7 +535,7 @@ func (s *Server) handleGetJobLogs(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, http.StatusNotFound, "job not found")
 			return
 		}
-		log.Error().Err(err).Msg("Failed to get job")
+		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to get job")
 		s.writeError(w, http.StatusInternalServerError, "failed to get job")
 		return
 	}
@@ -557,7 +552,7 @@ func (s *Server) handleGetJobLogs(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, http.StatusNotFound, "job logs not found")
 			return
 		}
-		log.Error().Err(err).Msg("Failed to get job logs")
+		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to get job logs")
 		s.writeError(w, http.StatusInternalServerError, "failed to get job logs")
 		return
 	}
@@ -565,7 +560,7 @@ func (s *Server) handleGetJobLogs(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	if _, err := w.Write(logs); err != nil { //nolint:gosec
-		log.Warn().Err(err).Str("job_id", jobID).Msg("Failed to write job logs response")
+		log.Warn().Ctx(r.Context()).Err(err).Str("job_id", jobID).Msg("Failed to write job logs response")
 	}
 }
 
@@ -583,7 +578,7 @@ func (s *Server) handleDequeue(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, queue.ErrJobRunning):
 			s.writeError(w, http.StatusConflict, "job is running, cancel it first")
 		default:
-			log.Error().Err(err).Msg("Failed to delete job")
+			log.Error().Ctx(r.Context()).Err(err).Msg("Failed to delete job")
 			s.writeError(w, http.StatusInternalServerError, "failed to delete job")
 		}
 		return
@@ -607,7 +602,7 @@ func (s *Server) handleCancelJob(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, queue.ErrJobFinished):
 			s.writeError(w, http.StatusConflict, "job already finished")
 		default:
-			log.Error().Err(err).Msg("Failed to cancel job")
+			log.Error().Ctx(r.Context()).Err(err).Msg("Failed to cancel job")
 			s.writeError(w, http.StatusInternalServerError, "failed to cancel job")
 		}
 		return
@@ -653,7 +648,7 @@ type FlowResponse struct {
 func (s *Server) handleListFlows(w http.ResponseWriter, r *http.Request) {
 	flows, err := s.registry.List(r.Context())
 	if err != nil {
-		log.Error().Err(err).Msg("Failed to list flows")
+		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to list flows")
 		s.writeError(w, http.StatusInternalServerError, "failed to list flows")
 		return
 	}
@@ -678,7 +673,7 @@ func (s *Server) handleGetFlow(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		log.Error().Err(err).Msg("Failed to get flow")
+		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to get flow")
 		s.writeError(w, http.StatusInternalServerError, "failed to get flow")
 		return
 	}
@@ -716,7 +711,7 @@ func (s *Server) handleAddFlow(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		log.Error().Err(err).Msg("Failed to add flow")
+		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to add flow")
 		s.writeError(w, http.StatusInternalServerError, "failed to add flow")
 		return
 	}
@@ -745,7 +740,7 @@ func (s *Server) handleDeleteFlow(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		log.Error().Err(err).Msg("Failed to delete flow")
+		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to delete flow")
 		s.writeError(w, http.StatusInternalServerError, "failed to delete flow")
 		return
 	}
@@ -753,7 +748,7 @@ func (s *Server) handleDeleteFlow(w http.ResponseWriter, r *http.Request) {
 	// A new flow with the same name must not get the deleted flow's secrets
 	if s.config.Secrets != nil {
 		if err := s.config.Secrets.RemoveFlow(r.Context(), flowName); err != nil {
-			log.Error().Err(err).Str("flow", flowName).Msg("Failed to remove secret grants of deleted flow")
+			log.Error().Ctx(r.Context()).Err(err).Str("flow", flowName).Msg("Failed to remove secret grants of deleted flow")
 		}
 	}
 
@@ -794,21 +789,21 @@ func (s *Server) handleRenameFlow(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		log.Error().Err(err).Msg("Failed to rename flow")
+		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to rename flow")
 		s.writeError(w, http.StatusInternalServerError, "failed to rename flow")
 		return
 	}
 
 	if s.config.Secrets != nil {
 		if err := s.config.Secrets.RenameFlow(r.Context(), oldName, req.NewName); err != nil {
-			log.Error().Err(err).Msg("Failed to move secret grants after flow rename")
+			log.Error().Ctx(r.Context()).Err(err).Msg("Failed to move secret grants after flow rename")
 		}
 	}
 
 	// Update schedule references if scheduler is configured
 	if s.scheduler != nil {
 		if err := s.scheduler.UpdateFlowReferences(r.Context(), oldName, req.NewName); err != nil {
-			log.Warn().Err(err).Msg("Failed to update schedule references after flow rename")
+			log.Warn().Ctx(r.Context()).Err(err).Msg("Failed to update schedule references after flow rename")
 			// Don't fail the request - flow rename succeeded
 		}
 	}
@@ -874,7 +869,7 @@ func (s *Server) handleListSchedules(w http.ResponseWriter, r *http.Request) {
 
 	schedules, err := s.scheduler.List(r.Context())
 	if err != nil {
-		log.Error().Err(err).Msg("Failed to list schedules")
+		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to list schedules")
 		s.writeError(w, http.StatusInternalServerError, "failed to list schedules")
 		return
 	}
@@ -909,7 +904,7 @@ func (s *Server) handleGetSchedule(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		log.Error().Err(err).Msg("Failed to get schedule")
+		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to get schedule")
 		s.writeError(w, http.StatusInternalServerError, "failed to get schedule")
 		return
 	}
@@ -975,7 +970,7 @@ func (s *Server) handleCreateSchedule(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		log.Error().Err(err).Msg("Failed to create schedule")
+		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to create schedule")
 		s.writeError(w, http.StatusInternalServerError, "failed to create schedule")
 		return
 	}
@@ -1043,7 +1038,7 @@ func (s *Server) handleUpdateSchedule(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		log.Error().Err(err).Msg("Failed to update schedule")
+		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to update schedule")
 		s.writeError(w, http.StatusInternalServerError, "failed to update schedule")
 		return
 	}
@@ -1072,7 +1067,7 @@ func (s *Server) handleDeleteSchedule(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		log.Error().Err(err).Msg("Failed to delete schedule")
+		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to delete schedule")
 		s.writeError(w, http.StatusInternalServerError, "failed to delete schedule")
 		return
 	}
@@ -1102,7 +1097,7 @@ func (s *Server) handleEnableSchedule(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		log.Error().Err(err).Msg("Failed to enable schedule")
+		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to enable schedule")
 		s.writeError(w, http.StatusInternalServerError, "failed to enable schedule")
 		return
 	}
@@ -1131,7 +1126,7 @@ func (s *Server) handleDisableSchedule(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		log.Error().Err(err).Msg("Failed to disable schedule")
+		log.Error().Ctx(r.Context()).Err(err).Msg("Failed to disable schedule")
 		s.writeError(w, http.StatusInternalServerError, "failed to disable schedule")
 		return
 	}
@@ -1172,11 +1167,12 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request) {
 
 // unmatchedAsJSON answers requests without a route in JSON like every handler, instead of the mux's plain text.
 func (s *Server) unmatchedAsJSON(mux *http.ServeMux) http.Handler {
+	routed := otelhttp.RouteMiddleware(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		handler, pattern := mux.Handler(r)
 		if pattern != "" {
 			// through the mux, which sets the path values
-			mux.ServeHTTP(w, r)
+			routed.ServeHTTP(w, r)
 			return
 		}
 

@@ -11,6 +11,8 @@ import (
 	"sync"
 
 	"git.myservermanager.com/varakh/yafe/internal/atomicfile"
+	"git.myservermanager.com/varakh/yafe/internal/telemetry"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 const scheduleFileExtension = ".json"
@@ -45,6 +47,8 @@ func (s *FileStore) path(name string) string {
 
 // Exists checks if a schedule exists.
 func (s *FileStore) Exists(ctx context.Context, name string) bool {
+	_, span := telemetry.StartOperation(ctx, "schedules.Exists", attribute.String("schedule", name))
+	defer span.End()
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -53,7 +57,9 @@ func (s *FileStore) Exists(ctx context.Context, name string) bool {
 }
 
 // List returns all schedules.
-func (s *FileStore) List(ctx context.Context) ([]*Schedule, error) {
+func (s *FileStore) List(ctx context.Context) (_ []*Schedule, err error) {
+	_, span := telemetry.StartOperation(ctx, "schedules.List")
+	defer telemetry.EndOperation(span, &err)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -92,7 +98,9 @@ func (s *FileStore) List(ctx context.Context) ([]*Schedule, error) {
 }
 
 // Get retrieves a schedule by name.
-func (s *FileStore) Get(ctx context.Context, name string) (*Schedule, error) {
+func (s *FileStore) Get(ctx context.Context, name string) (_ *Schedule, err error) {
+	_, span := telemetry.StartOperation(ctx, "schedules.Get", attribute.String("schedule", name))
+	defer telemetry.EndOperation(span, &err)
 	if err := ValidateScheduleName(name); err != nil {
 		return nil, err
 	}
@@ -104,7 +112,9 @@ func (s *FileStore) Get(ctx context.Context, name string) (*Schedule, error) {
 }
 
 // Save creates or updates a schedule.
-func (s *FileStore) Save(ctx context.Context, schedule *Schedule) error {
+func (s *FileStore) Save(ctx context.Context, schedule *Schedule) (err error) {
+	_, span := telemetry.StartOperation(ctx, "schedules.Save", attribute.String("schedule", schedule.Name))
+	defer telemetry.EndOperation(span, &err)
 	if err := ValidateScheduleName(schedule.Name); err != nil {
 		return err
 	}
@@ -116,7 +126,9 @@ func (s *FileStore) Save(ctx context.Context, schedule *Schedule) error {
 }
 
 // Delete removes a schedule.
-func (s *FileStore) Delete(ctx context.Context, name string) error {
+func (s *FileStore) Delete(ctx context.Context, name string) (err error) {
+	_, span := telemetry.StartOperation(ctx, "schedules.Delete", attribute.String("schedule", name))
+	defer telemetry.EndOperation(span, &err)
 	if err := ValidateScheduleName(name); err != nil {
 		return err
 	}

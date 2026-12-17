@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"slices"
 	"syscall"
 	"time"
@@ -21,13 +22,13 @@ func (g *processGroups) Add(id int) {
 }
 
 // Stop asks all remaining processes to stop, and kills those which don't.
-func (g *processGroups) Stop() {
+func (g *processGroups) Stop(ctx context.Context) {
 	for _, signal := range []syscall.Signal{syscall.SIGTERM, syscall.SIGKILL} {
 		if g.removeExited(); len(g.ids) == 0 {
 			return
 		}
 
-		log.Info().Msgf("Stopping processes left running by steps (%s)", signal)
+		log.Info().Ctx(ctx).Msgf("Stopping processes left running by steps (%s)", signal)
 		for _, id := range g.ids {
 			_ = syscall.Kill(-id, signal)
 		}

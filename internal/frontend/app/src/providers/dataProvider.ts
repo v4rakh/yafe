@@ -1,4 +1,5 @@
 import type { DataProvider } from '@refinedev/core';
+import i18n from '../i18n';
 import type { components } from '../types/api';
 import { authHeaders, isSignedOut, markUnauthorized } from './authProvider';
 
@@ -36,7 +37,13 @@ async function fetcher(url: string, options?: RequestInit) {
 
 	if (!response.ok) {
 		const error = await response.json().catch(() => ({ error: response.statusText }));
-		throw requestError(error.error || 'Request failed', response.status);
+		const message = error.error || 'Request failed';
+		// With tracing enabled, the trace ID lets a server error be looked up
+		const traceId = response.status >= 500 ? response.headers.get('traceresponse')?.split('-')[1] : undefined;
+		throw requestError(
+			traceId ? i18n.t('common.errorWithTrace', { error: message, traceId }) : message,
+			response.status
+		);
 	}
 
 	// Handle responses with no body (204 No Content)

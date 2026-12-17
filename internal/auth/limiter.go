@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"git.myservermanager.com/varakh/yafe/internal/telemetry"
 	"github.com/coreos/go-oidc/v3/oidc"
 )
 
@@ -109,7 +110,9 @@ func (l *loginLimiter) authenticate(r *http.Request, key string) (*User, error) 
 	}
 
 	generation := l.generation()
-	user := l.auth.Authenticate(r.Context(), key)
+	authCtx, span := telemetry.StartOperation(r.Context(), "authenticate")
+	user := l.auth.Authenticate(authCtx, key)
+	span.End()
 
 	l.mu.Lock()
 	defer l.mu.Unlock()
