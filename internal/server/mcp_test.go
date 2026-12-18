@@ -143,6 +143,8 @@ steps:
 	_, msg = callTool(t, session, "list_jobs", map[string]any{"status": []string{"lost"}})
 	assert.Contains(t, msg, "not a valid JobStatus")
 
+	_, msg = callTool(t, session, "put_flow", map[string]any{"name": "greet", "content": "steps: []"})
+	assert.Contains(t, msg, "invalid flow: runs-on")
 	_, msg = callTool(t, session, "run_flow", map[string]any{"flow": "missing"})
 	assert.Contains(t, msg, "flow not found")
 	_, msg = callTool(t, session, "get_job", map[string]any{"id": "missing"})

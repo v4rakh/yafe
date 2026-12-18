@@ -31,7 +31,7 @@ func TestServer_BrowserProtection(t *testing.T) {
 			base := setupTestServer(t)
 			srv := New(base.queue, base.registry, nil, Config{AllowedHosts: []string{"yafe.example.com"}}, nil)
 
-			req := httptest.NewRequest(http.MethodPut, "/api/v1/flows/test", strings.NewReader(`{"content":"x"}`))
+			req := httptest.NewRequest(http.MethodPut, "/api/v1/flows/test", strings.NewReader(`{"content":"runs-on: host\nsteps:\n  - kind: shell\n    cmd: \"true\"\n"}`))
 			req.Host = tt.host
 			for key, value := range tt.headers {
 				req.Header.Set(key, value)

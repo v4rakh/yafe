@@ -120,7 +120,7 @@ func TestServerIntegration_Flows(t *testing.T) {
 
 	t.Run("add flow with invalid name returns 400", func(t *testing.T) {
 		srv := setupTestServer(t)
-		body := `{"content": "test"}`
+		body := `{"content": "runs-on: host\nsteps:\n  - cmd: echo test\n    kind: shell"}`
 
 		req := httptest.NewRequest(http.MethodPut, "/api/v1/flows/invalid.name", strings.NewReader(body))
 		req.Header.Set("Content-Type", contentTypeJSON)
@@ -129,6 +129,38 @@ func TestServerIntegration_Flows(t *testing.T) {
 
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 		assertJSONError(t, rec, "invalid flow name")
+	})
+
+	t.Run("add or update invalid flow returns 400 and keeps the flow", func(t *testing.T) {
+		srv := setupTestServer(t)
+		valid := "runs-on: host\nsteps:\n  - cmd: echo test\n    kind: shell"
+		addFlow(t, srv, "myflow", valid)
+
+		for name, content := range map[string]string{
+			"new flow":       "steps: []",
+			"existing flow":  "runs-on: host\nsteps:\n  - cmd: echo test",
+			"unknown field":  valid + "\n    timeot: 1s",
+			"malformed yaml": "runs-on: [host",
+		} {
+			flow := "myflow"
+			if name == "new flow" {
+				flow = "other"
+			}
+			body, err := json.Marshal(AddFlowRequest{Content: content})
+			require.NoError(t, err)
+			req := httptest.NewRequest(http.MethodPut, "/api/v1/flows/"+flow, strings.NewReader(string(body)))
+			req.Header.Set("Content-Type", contentTypeJSON)
+			rec := httptest.NewRecorder()
+			srv.socketHandler.ServeHTTP(rec, req)
+
+			assert.Equal(t, http.StatusBadRequest, rec.Code, name)
+			assert.Contains(t, rec.Body.String(), "invalid flow: ", name)
+		}
+
+		saved, err := srv.registry.Get(t.Context(), "myflow")
+		require.NoError(t, err)
+		assert.Equal(t, valid, string(saved))
+		assert.False(t, srv.registry.Exists(t.Context(), "other"))
 	})
 
 	t.Run("add flow without content returns 400", func(t *testing.T) {

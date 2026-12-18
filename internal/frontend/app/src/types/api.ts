@@ -1689,7 +1689,7 @@ export interface operations {
 				};
 				content?: never;
 			};
-			/** @description Invalid flow name or missing content */
+			/** @description Invalid flow name, missing content, or content which is no valid flow */
 			400: {
 				headers: {
 					[name: string]: unknown;

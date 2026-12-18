@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"git.myservermanager.com/varakh/yafe/internal/auth"
+	"git.myservermanager.com/varakh/yafe/internal/engine"
 	"git.myservermanager.com/varakh/yafe/internal/queue"
 	"git.myservermanager.com/varakh/yafe/internal/registry"
 	"git.myservermanager.com/varakh/yafe/internal/scheduler"
@@ -769,10 +770,16 @@ func (s *Server) handleAddFlow(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusCreated)
 }
 
+// errInvalidFlow is returned for flows which wouldn't run, so they fail when saved instead of with each job.
+var errInvalidFlow = errors.New("invalid flow")
+
 // putFlow adds or overwrites a flow.
 func (s *Server) putFlow(ctx context.Context, name string, content []byte) error {
 	if err := s.guardFlows(ctx, name); err != nil {
 		return err
+	}
+	if _, err := engine.ParseFlow(content); err != nil {
+		return fmt.Errorf("%w: %w", errInvalidFlow, err)
 	}
 	if err := s.registry.Add(ctx, name, content); err != nil {
 		return err
@@ -878,7 +885,7 @@ func (s *Server) writeFlowError(w http.ResponseWriter, r *http.Request, err erro
 		s.writeError(w, http.StatusNotFound, "flow not found")
 	case errors.Is(err, registry.ErrFlowExists):
 		s.writeError(w, http.StatusConflict, "flow already exists")
-	case errors.Is(err, registry.ErrInvalidFlowName):
+	case errors.Is(err, registry.ErrInvalidFlowName), errors.Is(err, errInvalidFlow):
 		s.writeError(w, http.StatusBadRequest, err.Error())
 	default:
 		log.Error().Ctx(r.Context()).Err(err).Msg(message)

@@ -726,7 +726,7 @@ paths:
         '201':
           description: Flow created or updated successfully
         '400':
-          description: Invalid flow name or missing content
+          description: Invalid flow name, missing content, or content which is no valid flow
           content:
             application/json:
               schema:

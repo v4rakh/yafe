@@ -32,7 +32,7 @@ const (
 // errorsForClients are passed on to MCP clients, other errors are logged and replaced by a generic message, since they
 // may contain paths.
 var errorsForClients = []error{
-	errFlowGuarded, errLogsNotReady, context.Canceled,
+	errFlowGuarded, errLogsNotReady, errInvalidFlow, context.Canceled,
 	registry.ErrFlowNotFound, registry.ErrFlowExists, registry.ErrInvalidFlowName,
 	queue.ErrJobNotFound, queue.ErrJobRunning, queue.ErrJobFinished, queue.ErrInvalidInput, queue.ErrInvalidJobStatus,
 	scheduler.ErrScheduleNotFound, scheduler.ErrScheduleExists, scheduler.ErrInvalidScheduleName,
