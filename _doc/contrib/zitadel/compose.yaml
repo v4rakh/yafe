@@ -1,7 +1,7 @@
 # Zitadel for trying single sign-on locally, see README.md. Not for production: fixed master key, no TLS.
 services:
   zitadel:
-    image: ghcr.io/zitadel/zitadel:v4.22.0
+    image: ghcr.io/zitadel/zitadel:v4.22.1
     command: start-from-init --masterkey "MasterkeyNeedsToHave32Characters" --tlsMode disabled
     # the named volume for the setup token belongs to root, the image's own user cannot write to it
     user: "0"
