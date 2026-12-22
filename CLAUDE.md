@@ -45,7 +45,7 @@ Path of a job: API or `scheduler` → `queue.Enqueue` → `queue.Worker` → `en
 - New `serve` options: flag and environment variable in `main.go`, and the table in `README.md`.
 - New files in `_doc/examples`: add a test to `internal/server/server_test.go`, they are not picked up automatically.
 - Dependency changes: hashes in `flake.nix` (`vendorHash`, `pnpmDeps`), otherwise `nix build` fails.
-- `@playwright/test`: the version of `playwright-driver` in nixpkgs, whose browsers the devShell provides.
+- `@playwright/test`: the version of `playwright-driver` in nixpkgs, whose browsers the devShell provides. `make playwright-sync` sets it, Renovate runs it after every update.
 - Version: `flake.nix`, `main.go`, `package.json` and `chart/yafe/Chart.yaml`, and on release the tag in the install example of `README.md`.
 
 ## Git

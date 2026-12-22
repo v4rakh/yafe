@@ -40,7 +40,7 @@
   ],
   packageRules: [
     {
-      // must have the version of playwright-driver in nixpkgs, whose browsers the devShell provides
+      // must have the version of playwright-driver in nixpkgs, whose browsers the devShell provides; postUpgradeTasks sets it
       matchPackageNames: [
         '@playwright/test',
       ],
@@ -49,10 +49,13 @@
   ],
   postUpgradeTasks: {
     commands: [
+      'make playwright-sync',
       'flakehash .#frontend .#server',
     ],
     fileFilters: [
       'flake.nix',
+      'internal/frontend/app/package.json',
+      'internal/frontend/app/pnpm-lock.yaml',
     ],
     executionMode: 'branch',
   },

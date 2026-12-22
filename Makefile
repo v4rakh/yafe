@@ -37,6 +37,8 @@ dependencies-server:
 	$(GO) mod download
 dependencies-web:
 	cd ${WEB_DIR}; $(PNPM) install --frozen-lockfile
+playwright-sync:
+	version=$$(nix eval --raw --inputs-from . nixpkgs#playwright-driver.version) && cd ${WEB_DIR} && $(PNPM) add -E -D "@playwright/test@$$version"
 
 checkstyle: checkstyle-web checkstyle-server checkstyle-chart
 checkstyle-server:
@@ -117,7 +119,7 @@ dev-web: dependencies-web
 	cd ${WEB_DIR}; $(PNPM) start
 
 .PHONY: clean clean-server clean-web \
-	dependencies dependencies-server dependencies-web \
+	dependencies dependencies-server dependencies-web playwright-sync \
 	checkstyle checkstyle-server checkstyle-web checkstyle-chart \
 	checkstyle-fix checkstyle-web-fix checkstyle-server-fix \
 	generate \
