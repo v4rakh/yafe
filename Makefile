@@ -84,7 +84,7 @@ test-binary: clean-server build-web
 	$(GO_TEST) build -cover -race -tags embed -o ${BIN_DIR}/testapp ${CMD_GO_FILES}
 
 scan:
-	@NO_COLOR=1 $(GRYPE) -v -o table --file bin/grype.txt --fail-on critical bin/ || true
+	@NO_COLOR=1 $(GRYPE) -q -o table --file bin/grype.txt --fail-on critical bin/ || true
 	@cat ./bin/grype.txt
 
 security: security-server security-web
