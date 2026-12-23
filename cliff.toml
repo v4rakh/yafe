@@ -55,9 +55,6 @@ commit_preprocessors = [
 commit_parsers = [
     { message = "^release", skip = true },
     { message = "^chore\\(deps.*\\)", group = "<!-- 2 -->🧪 Dependencies" },
-    { message = "^feat\\(deps.*\\)", group = "<!-- 2 -->🧪 Dependencies" },
-    { message = "^feat\\(deps.*\\)!", group = "<!-- 2 -->🧪 Dependencies" },
-    { message = "^fix\\(deps.*\\)", group = "<!-- 2 -->🧪 Dependencies" },
     { message = "^feat", group = "<!-- 0 -->🚀 Features" },
     { message = "^fix", group = "<!-- 1 -->🐛 Bug Fixes" },
     { message = "^chore|^ci", group = "<!-- 3 -->⚙️ Miscellaneous Tasks" },
