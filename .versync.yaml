@@ -1,0 +1,12 @@
+type: semver
+files:
+  - path: flake.nix
+    pattern: '^\s*version = "([^"]+)";$'
+  - path: cmd/yafe/main.go
+    pattern: '^\s*Version\s*=\s*"([^"]+)"$'
+  - path: internal/frontend/app/package.json
+    pattern: '^\s*"version": "([^"]+)",$'
+  - path: chart/yafe/Chart.yaml
+    pattern: '^version: (\S+)$'
+  - path: chart/yafe/Chart.yaml
+    pattern: '^appVersion: "([^"]+)"$'
