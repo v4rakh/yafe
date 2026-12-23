@@ -5,6 +5,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4.4.0
         name: Checkout
+        with:
+          fetch-depth: 0
+      - uses: ./.forgejo/actions/native-tools
+        name: Native - tools
+      - uses: https://git.myservermanager.com/msm/forgejo-actions-version-guard@main
+        name: Version guard
       - uses: ./.forgejo/actions/native-build
         name: Native - build
       - uses: ./.forgejo/actions/native-scan
