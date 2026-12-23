@@ -52,7 +52,29 @@
     "root": {
       "inputs": {
         "flake-parts": "flake-parts",
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "versync": "versync"
+      }
+    },
+    "versync": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797959628,
+        "narHash": "sha256-Q0N0v7fbu9D7G4hg7Ychi6bYB4swt0D/87oJw6y2OxE=",
+        "ref": "refs/tags/v0.2.0",
+        "rev": "6cd272c54c2b06e46e68a2bafc1d9c279baba053",
+        "revCount": 15,
+        "type": "git",
+        "url": "https://git.myservermanager.com/varakh/versync"
+      },
+      "original": {
+        "ref": "refs/tags/v0.2.0",
+        "type": "git",
+        "url": "https://git.myservermanager.com/varakh/versync"
       }
     }
   },

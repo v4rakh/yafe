@@ -4,6 +4,10 @@
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable-small";
     flake-parts.url = "github:hercules-ci/flake-parts";
+    versync = {
+      url = "git+https://git.myservermanager.com/varakh/versync?ref=refs/tags/v0.2.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -20,7 +24,12 @@
       ];
 
       perSystem =
-        { pkgs, self', ... }:
+        {
+          pkgs,
+          self',
+          inputs',
+          ...
+        }:
         let
           version = "0.2.0";
           frontend = pkgs.stdenv.mkDerivation (finalAttrs: {
@@ -139,15 +148,19 @@
 
           devShells.default = pkgs.mkShell {
             packages = with pkgs; [
+              curl
               git-cliff
               gnumake
               go_1_26
               golangci-lint
               govulncheck
               grype
+              jq
               kubernetes-helm
               nodejs_24
+              openssh
               pnpm_12
+              inputs'.versync.packages.default
             ];
             # @playwright/test in package.json must have the same version as playwright-driver
             PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers-chromium;
