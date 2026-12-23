@@ -1,16 +1,45 @@
 on:
+  schedule:
+    - cron: '0 4 * * 1'
   workflow_dispatch:
-    inputs:
-      version:
-        description: "version to use"
-        required: true
-        type: string
 jobs:
+  tag:
+    if: github.ref == 'refs/heads/main'
+    runs-on: native
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4.4.0
+        name: Checkout
+        with:
+          fetch-depth: 0
+      - uses: ./.forgejo/actions/native-tools
+        name: Native - tools
+      - uses: https://git.myservermanager.com/msm/forgejo-actions-version-guard@main
+        name: Version guard
+      - uses: https://git.myservermanager.com/msm/forgejo-actions-commit-status@main
+        name: Commit status
+        id: status
+      - uses: https://git.myservermanager.com/msm/forgejo-actions-auto-release@main
+        name: Auto release
+        id: release
+        if: github.event_name == 'workflow_dispatch' || steps.status.outputs.state == 'success'
+        with:
+          allow-major: ${{ github.event_name == 'workflow_dispatch' }}
+          user: ${{ secrets.FORGE_USER }}
+          email: ${{ secrets.FORGE_EMAIL }}
+          signing-key: ${{ secrets.FORGE_SIGNING_KEY }}
+          token: ${{ secrets.FORGE_TOKEN }}
   release:
+    needs: tag
+    if: needs.tag.outputs.version != ''
     runs-on: native
     steps:
       - uses: actions/checkout@v4.4.0
         name: Checkout
+        with:
+          ref: refs/tags/${{ needs.tag.outputs.version }}
+          fetch-depth: 0
       - uses: ./.forgejo/actions/native-build
         name: Native - build
       - uses: ./.forgejo/actions/native-scan
@@ -18,19 +47,19 @@ jobs:
       - uses: ./.forgejo/actions/oci-release
         name: OCI - release
         with:
-          version: ${{ inputs.version }}
+          version: ${{ needs.tag.outputs.version }}
           registryFQDN: git.myservermanager.com
           registryUser: ${{ secrets.FORGE_USER }}
           registryPass: ${{ secrets.FORGE_TOKEN }}
       - uses: ./.forgejo/actions/chart-release
         name: Chart - release
         with:
-          version: ${{ inputs.version }}
+          version: ${{ needs.tag.outputs.version }}
           registryFQDN: git.myservermanager.com
           registryUser: ${{ secrets.FORGE_USER }}
           registryPass: ${{ secrets.FORGE_TOKEN }}
       - uses: ./.forgejo/actions/release
         name: Forgejo release
         with:
-          version: ${{ inputs.version }}
+          version: ${{ needs.tag.outputs.version }}
           token: ${{ secrets.FORGE_TOKEN }}

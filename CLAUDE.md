@@ -46,7 +46,7 @@ Path of a job: API or `scheduler` → `queue.Enqueue` → `queue.Worker` → `en
 - New files in `_doc/examples`: add a test to `internal/server/server_test.go`, they are not picked up automatically.
 - Dependency changes: hashes in `flake.nix` (`vendorHash`, `pnpmDeps`), otherwise `nix build` fails.
 - `@playwright/test`: the version of `playwright-driver` in nixpkgs, whose browsers the devShell provides. `make playwright-sync` sets it, Renovate runs it after every update.
-- Version: `flake.nix`, `main.go`, `package.json` and `chart/yafe/Chart.yaml`, and on release the tag in the install example of `README.md`.
+- Version: releases are automatic, from the version in the files `.versync.yaml` lists. CI fails unless that version matches the commits since the last tag, so a `feat` needs `versync bump minor` and a breaking change `versync bump minor` before 1.0, `versync bump major` after. The tag in the install example of `README.md` is updated by hand. See the README.
 
 ## Git
 
