@@ -10,6 +10,15 @@ inputs:
 runs:
   using: "composite"
   steps:
+    - name: Changelog
+      id: changelog
+      shell: bash
+      run: |
+        {
+          echo 'notes<<CHANGELOG_END'
+          nix develop --command git cliff --latest --strip all --output -
+          echo 'CHANGELOG_END'
+        } >> "$GITHUB_OUTPUT"
     - name: Upload artifacts
       uses: https://git.myservermanager.com/msm/forgejo-actions-forgejo-release@main
       with:
@@ -19,4 +28,4 @@ runs:
         tag: ${{ inputs.version }}
         direction: upload
         release-dir: bin
-        release-notes: "Release of version '${{ inputs.version }}'."
+        release-notes: ${{ steps.changelog.outputs.notes }}
