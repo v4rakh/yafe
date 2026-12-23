@@ -40,7 +40,7 @@ const defaultHTTPListen = "127.0.0.1:8080"
 
 const (
 	Name    = "YaFE"
-	Version = "0.2.0"
+	Version = "0.2.1"
 
 	// Serve command flags
 	flagQueueDir           = "queue-dir"

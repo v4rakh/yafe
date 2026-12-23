@@ -2,8 +2,8 @@ apiVersion: v2
 name: yafe
 description: A lightweight workflow engine that executes steps defined in YAML files
 type: application
-version: 0.2.0
-appVersion: "0.2.0"
+version: 0.2.1
+appVersion: "0.2.1"
 home: https://git.myservermanager.com/varakh/yafe
 sources:
   - https://git.myservermanager.com/varakh/yafe
