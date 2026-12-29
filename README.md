@@ -846,7 +846,7 @@ in `nix develop`.
 The `release.yaml` workflow releases `main` through
 [auto-release](https://git.myservermanager.com/msm/forgejo-actions-auto-release):
 
-- every Monday at 04:00 UTC, if the pipeline passed on the latest commit of `main`, never a major version
+- on the 1st of every month at 04:00 UTC, if the pipeline passed on the latest commit of `main`, never a major version
 - when run by hand on `main`, majors included. It does not check the pipeline, so start it only on a green `main`
 
 It releases only if there are commits since the last tag that would appear in the changelog. It tags the current commit
