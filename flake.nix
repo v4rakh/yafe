@@ -91,6 +91,9 @@
 
           packages.default = self'.packages.server;
 
+          # 'nix build .#checks.x86_64-linux.nixos-module' boots a VM, so it needs KVM.
+          checks.nixos-module = import ./nix/test.nix { inherit pkgs self; };
+
           packages.oci = pkgs.dockerTools.buildLayeredImage {
             name = "yafe";
             tag = "build";
@@ -173,6 +176,11 @@
           inherit self;
           lib = nixpkgs.lib;
         };
+
+        # The ready-made flows of _doc/contrib/flows, by name, for services.yafe.flows.
+        flows = nixpkgs.lib.mapAttrs (name: _: ./_doc/contrib/flows + "/${name}/flow.yaml") (
+          nixpkgs.lib.filterAttrs (_: type: type == "directory") (builtins.readDir ./_doc/contrib/flows)
+        );
       };
     };
 }

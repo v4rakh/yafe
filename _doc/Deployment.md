@@ -135,3 +135,54 @@ services.yafe = {
   ];
 };
 ```
+
+yafe runs as the system user `yafe`, with its state in `/var/lib/yafe` and, with `YAFE_SOCKET_ENABLED`, its socket in
+`/run/yafe/yafe.sock`.
+
+The module can also install flows and schedules. It writes them to yafe's state before every start, so they match the
+configuration. The flake's `flows` output holds the [ready-made flows](./contrib/flows), and `inputs.yafe.flows`
+installs all of them. Their secrets, such as `upda-webhook-token`, go into the [secret store](./Usage.md#secret-store),
+e.g. through the web interface. This example reports the latest releases of GitHub repositories to upda:
+
+```nix
+services.yafe = {
+  enable = true;
+  extraPackages = [ bash curl jq ];
+  flows = inputs.yafe.flows;
+  schedules.github-releases = {
+    flow = "github-releases";
+    cron = "0 6 * * *";
+    inputs = {
+      upda_url = "https://upda.example.com";
+      webhook_id = "<id>";
+      repos = "crazy-max/diun containrrr/shoutrrr";
+    };
+  };
+};
+```
+
+A schedule disabled in the web interface stays disabled. Other changes to installed flows and schedules are replaced on
+the next start. Flows and schedules removed from the configuration stay in yafe until you delete them.
+
+Your own flows can read a secret from a file with `from: file`, e.g. one of
+[sops-nix](https://github.com/Mic92/sops-nix). The file must be readable by the user `yafe`. yafe reads it whenever a
+job runs and trims surrounding whitespace. Inside `''…''`, Nix needs `''${{` for yafe's `${{`:
+
+```nix
+sops.secrets.github-token.owner = "yafe";
+
+services.yafe.flows.my-flow = pkgs.writeText "my-flow.yaml" ''
+  runs-on: host
+  secrets:
+    - name: token
+      from:
+        file: ${config.sops.secrets.github-token.path}
+  steps:
+    - name: call
+      kind: shell
+      cmd: curl -fsS -H "Authorization: Bearer ''${{ secrets.token }}" https://api.example.com
+'';
+```
+
+With the [step sandbox](./Configuration.md#step-sandbox), the file must be below `YAFE_STEP_SANDBOX_PATHS`, which every
+flow can read. Use the secret store for sandboxed flows instead.
