@@ -29,6 +29,28 @@ func TestClientDoesNotFollowRedirects(t *testing.T) {
 	}
 }
 
+type countingTransport struct{ calls int }
+
+func (c *countingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	c.calls++
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func TestWithTransport(t *testing.T) {
+	yafe := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("[]"))
+	}))
+	defer yafe.Close()
+
+	rt := &countingTransport{}
+	if _, err := NewHTTPClient(yafe.URL, "", WithTransport(rt)).ListFlows(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if rt.calls != 1 {
+		t.Errorf("expected the request to use the given transport once, got %d", rt.calls)
+	}
+}
+
 func TestConnectionErrors(t *testing.T) {
 	c := NewHTTPClient("http://127.0.0.1:1", "")
 	if _, err := c.ListFlows(t.Context()); err == nil || !strings.HasPrefix(err.Error(), "daemon not running") {

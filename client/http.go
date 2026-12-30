@@ -64,6 +64,13 @@ func WithTimeout(d time.Duration) Option {
 	}
 }
 
+// WithTransport sets the transport of an HTTP client, e.g. one which adds tracing. Unix socket clients bring their own.
+func WithTransport(rt http.RoundTripper) Option {
+	return func(c *Client) {
+		c.httpClient.Transport = rt
+	}
+}
+
 // NewUnixSocketClient creates a client that connects via Unix socket.
 func NewUnixSocketClient(socketPath, apiKey string, opts ...Option) *Client {
 	transport := &http.Transport{
