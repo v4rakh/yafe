@@ -8,7 +8,7 @@ Ready-made flows which report updates to [upda](https://git.myservermanager.com/
 | [github-releases](./github-releases)   | the latest release of GitHub repositories                 |
 | [forgejo-releases](./forgejo-releases) | the latest release of repositories on Forgejo or Gitea    |
 | [gitlab-releases](./gitlab-releases)   | the latest release of GitLab projects                     |
-| [os-packages](./os-packages)           | pending package updates of the host, with apt, dnf or apk |
+| [os-packages](./os-packages)           | pending package updates of hosts, with apt, dnf or apk    |
 | [container-images](./container-images) | running containers whose tag points to a newer image      |
 | [diun](./diun)                         | new and updated images, found by a single run of diun     |
 

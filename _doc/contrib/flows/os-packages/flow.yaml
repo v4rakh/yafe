@@ -1,5 +1,6 @@
-# Reports the pending package updates of this host to upda, one update per package.
-# Inputs: upda_url, webhook_id, host (optional)
+# Reports the pending package updates of this host, or of the hosts in input targets over SSH, to upda, one update per
+# package.
+# Inputs: upda_url, webhook_id, host (optional), targets (optional)
 runs-on: host
 tools:
   - name: curl
@@ -15,52 +16,76 @@ steps:
       set -euo pipefail
       : "${YAFE_INPUT_UPDA_URL:?input upda_url is required}" "${YAFE_INPUT_WEBHOOK_ID:?input webhook_id is required}"
 
-      report() {
-        jq -n --arg a "$1" --arg v "$2" --arg h "${YAFE_INPUT_HOST:-$HOSTNAME}" --argjson m "$3" \
-          '{application: $a, version: $v, host: $h, metadata: $m}' |
-          curl -fsS -o /dev/null -X POST "$YAFE_INPUT_UPDA_URL/api/v1/webhooks/$YAFE_INPUT_WEBHOOK_ID" \
-            -H 'Content-Type: application/json' -H "X-Webhook-Token: ${{ secrets.token }}" --data-binary @-
+      # pending prints the package manager, then one line per update: name, available version, installed version
+      # (empty if unknown). It is POSIX sh, because it also runs on targets without bash.
+      pending() {
+        if command -v apt >/dev/null; then
+          echo apt
+          # bash/stable 5.2.15-2+b8 amd64 [upgradable from: 5.2.15-2+b7]
+          apt list --upgradable 2>/dev/null |
+            sed -n 's|^\([^/]*\)/[^ ]* \([^ ]*\) .*\[upgradable from: \([^]]*\)\]$|\1 \2 \3|p'
+        elif command -v dnf >/dev/null; then
+          echo dnf
+          # exit code 100 means updates are available; lines: name.arch version repository
+          rc=0
+          out=$(dnf -q check-update) || rc=$?
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 100 ]; then
+            echo "dnf check-update failed with exit code $rc" >&2
+            return 1
+          fi
+          printf '%s\n' "$out" |
+            awk '/^Obsoleting/ {exit} /^[^[:space:]]/ && NF == 3 && $1 ~ /\./ {sub(/\.[^.]*$/, "", $1); print $1, $2}'
+        elif command -v apk >/dev/null; then
+          echo apk
+          # musl-1.2.4-r2   < 1.2.4-r3
+          apk version -l '<' | awk '$2 == "<" {
+            name = $1; sub(/-[^-]+-r[0-9]+$/, "", name)
+            print name, $3, substr($1, length(name) + 2)
+          }'
+        else
+          echo "no supported package manager found (apt, dnf, apk)" >&2
+          return 1
+        fi
       }
 
-      # each line: name, available version, installed version (empty if unknown)
-      if command -v apt >/dev/null; then
-        manager=apt
-        # bash/stable 5.2.15-2+b8 amd64 [upgradable from: 5.2.15-2+b7]
-        updates=$(apt list --upgradable 2>/dev/null |
-          sed -n 's|^\([^/]*\)/[^ ]* \([^ ]*\) .*\[upgradable from: \([^]]*\)\]$|\1 \2 \3|p')
-      elif command -v dnf >/dev/null; then
-        manager=dnf
-        # exit code 100 means updates are available; lines: name.arch version repository
-        rc=0
-        out=$(dnf -q check-update) || rc=$?
-        if [ "$rc" -ne 0 ] && [ "$rc" -ne 100 ]; then
-          echo "dnf check-update failed with exit code $rc" >&2
-          exit 1
-        fi
-        updates=$(awk '/^Obsoleting/ {exit} /^[^[:space:]]/ && NF == 3 && $1 ~ /\./ {sub(/\.[^.]*$/, "", $1); print $1, $2}' <<<"$out")
-      elif command -v apk >/dev/null; then
-        manager=apk
-        # musl-1.2.4-r2   < 1.2.4-r3
-        updates=$(apk version -l '<' | awk '$2 == "<" {
-          name = $1; sub(/-[^-]+-r[0-9]+$/, "", name)
-          print name, $3, substr($1, length(name) + 2)
-        }')
-      else
-        echo "no supported package manager found (apt, dnf, apk)" >&2
-        exit 1
+      # report_all reports the output of pending for host $1, read from stdin.
+      report_all() {
+        local host=$1 manager name version installed meta failed=0 count=0
+        read -r manager
+        while read -r name version installed; do
+          [ -n "$name" ] || continue
+          meta=$(jq -nc --arg m "$manager" --arg i "$installed" '{manager: $m} + if $i == "" then {} else {installed: $i} end')
+          if ! jq -n --arg a "$name" --arg v "$version" --arg h "$host" --argjson m "$meta" \
+            '{application: $a, version: $v, host: $h, metadata: $m}' |
+            curl -fsS -o /dev/null -X POST "$YAFE_INPUT_UPDA_URL/api/v1/webhooks/$YAFE_INPUT_WEBHOOK_ID" \
+              -H 'Content-Type: application/json' -H "X-Webhook-Token: ${{ secrets.token }}" --data-binary @-; then
+            echo "[$host] [$name] failed to report $version" >&2
+            failed=1
+            continue
+          fi
+          count=$((count + 1))
+        done
+        echo "$host: $manager: reported $count pending updates"
+        return "$failed"
+      }
+
+      if [ -z "${YAFE_INPUT_TARGETS:-}" ]; then
+        out=$(pending)
+        report_all "${YAFE_INPUT_HOST:-$HOSTNAME}" <<<"$out"
+        exit
       fi
 
+      command -v ssh >/dev/null || { echo "input targets needs ssh" >&2; exit 1; }
       failed=0
-      count=0
-      while read -r name version installed; do
-        [ -n "$name" ] || continue
-        meta=$(jq -nc --arg m "$manager" --arg i "$installed" '{manager: $m} + if $i == "" then {} else {installed: $i} end')
-        if ! report "$name" "$version" "$meta"; then
-          echo "[$name] failed to report $version" >&2
+      for target in $YAFE_INPUT_TARGETS; do
+        # Only the check runs on the target; the token stays here. The target's own name comes first, so it reports
+        # as if yafe ran on it.
+        if ! out=$(ssh -n -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new "$target" \
+          "$(declare -f pending); uname -n && pending"); then
+          echo "[$target] failed to read pending updates" >&2
           failed=1
           continue
         fi
-        count=$((count + 1))
-      done <<<"$updates"
-      echo "$manager: reported $count pending updates"
+        report_all "$(head -n 1 <<<"$out")" < <(tail -n +2 <<<"$out") || failed=1
+      done
       exit "$failed"
