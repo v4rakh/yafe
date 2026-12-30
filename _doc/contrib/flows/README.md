@@ -17,7 +17,7 @@ Each flow's README lists what it needs on the host.
 ## Requirements of all flows
 
 - `bash`, `curl` and `jq` on the `PATH` of yafe. The flows check this before their first step.
-- `yafe serve` with the [secret store](../../../README.md#secret-store), because the flows read the webhook token from
+- `yafe serve` with the [secret store](../../Usage.md#secret-store), because the flows read the webhook token from
   it. `yafe run` can't use stored secrets.
 
 ## Setup

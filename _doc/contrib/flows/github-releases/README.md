@@ -28,4 +28,4 @@ GitHub allows 5000 requests per hour.
 ## Requirements
 
 - Network access to `api.github.com`.
-- No extra paths with the [step sandbox](../../../../README.md#step-sandbox).
+- No extra paths with the [step sandbox](../../../Configuration.md#step-sandbox).

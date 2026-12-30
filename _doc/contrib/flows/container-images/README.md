@@ -25,6 +25,6 @@ See [the overview](../README.md) for the setup and the inputs all flows share.
   `localhost` or `127.*` over plain HTTP.
 - Public images: the flow pulls anonymous tokens only, so images of private registries are reported as failed. It sends
   `HEAD` requests, which Docker Hub doesn't count as pulls.
-- With the [step sandbox](../../../../README.md#step-sandbox), access to the Docker or Podman socket.
+- With the [step sandbox](../../../Configuration.md#step-sandbox), access to the Docker or Podman socket.
 
 A schedule every few hours is enough.

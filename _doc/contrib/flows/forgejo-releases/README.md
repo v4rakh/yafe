@@ -25,6 +25,6 @@ Otherwise two yafe instances watching the same repository create two updates.
 ## Requirements
 
 - Network access to the instance.
-- No extra paths with the [step sandbox](../../../../README.md#step-sandbox).
+- No extra paths with the [step sandbox](../../../Configuration.md#step-sandbox).
 
 A daily schedule is enough.

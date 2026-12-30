@@ -32,7 +32,7 @@ Without a configuration file, the flow enables the Docker provider for all conta
   user in the configuration file.
 - Network access to the registries of the images.
 - A database which persists between runs, otherwise diun reports nothing. With the
-  [step sandbox](../../../../README.md#step-sandbox), add its directory to `YAFE_STEP_SANDBOX_RW_PATHS`.
+  [step sandbox](../../../Configuration.md#step-sandbox), add its directory to `YAFE_STEP_SANDBOX_RW_PATHS`.
 - Port `42286` on `127.0.0.1` free while the flow runs, for diun's API.
 
 A schedule every few hours is enough.

@@ -17,7 +17,7 @@ See [the overview](../README.md) for the setup and the inputs all flows share. T
   - `dnf`: `dnf check-update` refreshes it in a cache of yafe's user.
   - `apk`: Alpine doesn't refresh it on its own. Run `apk update` as root, e.g. daily from cron.
 - Network access for `dnf`, which downloads the repository metadata itself.
-- With the [step sandbox](../../../../README.md#step-sandbox), the paths below `/var` which the package manager reads,
+- With the [step sandbox](../../../Configuration.md#step-sandbox), the paths below `/var` which the package manager reads,
   e.g. `/var/lib/apt`, `/var/lib/dpkg` and `/var/cache/apt` for `apt`, added to `YAFE_STEP_SANDBOX_PATHS`, and for
   `dnf` its cache directory to `YAFE_STEP_SANDBOX_RW_PATHS`.
 

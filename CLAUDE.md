@@ -41,12 +41,13 @@ Path of a job: API or `scheduler` → `queue.Enqueue` → `queue.Worker` → `en
 
 ## Keep in sync
 
-- API changes: `_doc/openapi.yaml`. `internal/frontend/app/src/types/api.ts` is generated from it with `openapi-typescript`, for which there is no script.
-- New `serve` options: flag and environment variable in `main.go`, and the table in `README.md`.
+- API changes: `_doc/api.yaml`. `internal/frontend/app/src/types/api.ts` is generated from it with `openapi-typescript`, for which there is no script.
+- New `serve` options: flag and environment variable in `main.go`, and the table in `_doc/Configuration.md`.
+- User-facing docs: `_doc/`, starting at `Home.md`. `README.md` only covers development.
 - New files in `_doc/examples`: add a test to `internal/server/server_test.go`, they are not picked up automatically.
 - Dependency changes: hashes in `flake.nix` (`vendorHash`, `pnpmDeps`), otherwise `nix build` fails.
 - `@playwright/test`: the version of `playwright-driver` in nixpkgs, whose browsers the devShell provides. `make playwright-sync` sets it, Renovate runs it after every update.
-- Version: releases are automatic, from the version in the files `.versync.yaml` lists. CI fails unless that version matches the commits since the last tag, so a `feat` needs `versync bump minor` and a breaking change `versync bump minor` before 1.0, `versync bump major` after. The tag in the install example of `README.md` is updated by hand. See the README.
+- Version: releases are automatic, from the version in the files `.versync.yaml` lists. CI fails unless that version matches the commits since the last tag, so a `feat` needs `versync bump minor` and a breaking change `versync bump minor` before 1.0, `versync bump major` after. The tag in the Nix example of `_doc/Deployment.md` is updated by hand. See the README.
 
 ## Git
 
