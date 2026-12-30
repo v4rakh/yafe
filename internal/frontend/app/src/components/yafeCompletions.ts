@@ -32,7 +32,8 @@ const outputCompletions: CompletionItem[] = [
 
 const secretDeclarationCompletions: CompletionItem[] = [
 	{ label: 'name', info: 'Secret identifier for referencing' },
-	{ label: 'from', info: 'Secret source configuration' }
+	{ label: 'from', info: 'Secret source configuration' },
+	{ label: 'optional', info: 'Leave a missing secret empty instead of failing' }
 ];
 
 const secretSourceCompletions: CompletionItem[] = [

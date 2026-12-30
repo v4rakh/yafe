@@ -1,8 +1,10 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"slices"
@@ -18,8 +20,9 @@ type SecretSource struct {
 
 // SecretDeclaration defines a secret requirement.
 type SecretDeclaration struct {
-	Name string       `yaml:"name"` // secret identifier
-	From SecretSource `yaml:"from"` // source configuration
+	Name     string       `yaml:"name"`     // secret identifier
+	From     SecretSource `yaml:"from"`     // source configuration
+	Optional bool         `yaml:"optional"` // a missing secret is empty instead of failing the flow
 }
 
 // SecretManager handles secret resolution and masking.
@@ -41,12 +44,19 @@ func NewSecretManager() *SecretManager {
 func (m *SecretManager) Load(declarations []SecretDeclaration) error {
 	for _, decl := range declarations {
 		value, err := m.resolveSecret(decl)
-		if err != nil {
+		if err != nil && (!decl.Optional || !secretMissing(err)) {
 			return fmt.Errorf("secret %q: %w", decl.Name, err)
 		}
 		m.secrets[decl.Name] = value
 	}
 	return nil
+}
+
+// secretMissing reports whether a secret doesn't exist, as opposed to one which can't be read, e.g. because the sandbox
+// denies its file. Only the former is empty when optional, so a misconfiguration still fails the flow.
+func secretMissing(err error) bool {
+	return errors.Is(err, ErrSecretNotGranted) || errors.Is(err, ErrSecretStoreUnavailable) ||
+		errors.Is(err, ErrSecretEnvNotSet) || errors.Is(err, fs.ErrNotExist)
 }
 
 // resolveSecret reads the secret value from its source.

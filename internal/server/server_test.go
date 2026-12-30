@@ -1183,6 +1183,18 @@ func TestE2E_Examples(t *testing.T) {
 		assert.Contains(t, logs, "Waiting for something that never happens")
 		assert.NotContains(t, logs, "Never printed")
 	})
+
+	t.Run("18_secrets_optional", func(t *testing.T) {
+		env := setupE2EEnvironment(t)
+		defer env.cleanup()
+
+		env.addFlowFromFile(t, "secrets-optional", filepath.Join(examplesDir, "18_secrets_optional.yaml"))
+		jobID := env.enqueueJob(t, "secrets-optional", nil)
+		status := env.waitForJob(t, jobID, 10*time.Second)
+
+		assert.Equal(t, queue.JobStatusDone, status)
+		assert.Contains(t, env.getJobLogs(t, jobID), "Calling without a token")
+	})
 }
 
 func TestE2E_BackgroundProcess(t *testing.T) {

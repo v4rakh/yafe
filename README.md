@@ -249,10 +249,15 @@ detach it and redirect its output (`setsid my-command > /tmp/my.log 2>&1 &`).
 
 ### SecretDeclaration Fields
 
-| Field  | Type           | Required | Default | Description                    |
-| ------ | -------------- | -------- | ------- | ------------------------------ |
-| `name` | `string`       | ✅ Yes   | -       | Secret identifier for template |
-| `from` | `SecretSource` | ✅ Yes   | -       | Source configuration           |
+| Field      | Type           | Required | Default | Description                                  |
+| ---------- | -------------- | -------- | ------- | -------------------------------------------- |
+| `name`     | `string`       | ✅ Yes   | -       | Secret identifier for template               |
+| `from`     | `SecretSource` | ✅ Yes   | -       | Source configuration                         |
+| `optional` | `boolean`      | No       | `false` | A missing secret is empty instead of failing |
+
+A secret is missing if its variable isn't set, its file doesn't exist, or it isn't granted to the flow or there is no
+[secret store](#secret-store). A secret which exists but can't be read, e.g. a file the sandbox denies, still fails the
+flow. See [the example](_doc/examples/18_secrets_optional.yaml).
 
 ### SecretSource Fields
 
@@ -357,6 +362,7 @@ steps:
           echo "Using deploy key: ${{ secrets.api_key }}"
           curl -H "X-Token: ${{ secrets.deploy_token }}" https://deploy.example.com
 ```
+
 
 ## Configuration
 
@@ -598,8 +604,9 @@ steps:
         cmd: curl -H "Authorization: Bearer ${{ secrets.token }}" https://example.com/deploy
 ```
 
-A job of a flow which isn't granted the secret fails. `yafe run` can't use stored secrets. Values are never shown again
-after they are saved, and are masked in job logs like other secrets. Renaming a flow keeps its grants, deleting it
+A job of a flow which isn't granted the secret fails, unless the secret is `optional`. `yafe run` can't use stored
+secrets. Values are never shown again after they are saved, and are masked in job logs like other secrets. Renaming a
+flow keeps its grants, deleting it
 removes them.
 
 Users with `secrets:write` manage secrets and which flows they are granted to. Changing, renaming or deleting a flow

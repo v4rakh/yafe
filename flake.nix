@@ -31,7 +31,7 @@
           ...
         }:
         let
-          version = "0.2.2";
+          version = "0.3.0";
           frontend = pkgs.stdenv.mkDerivation (finalAttrs: {
             pname = "yafe-ui";
             inherit version;

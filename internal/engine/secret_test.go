@@ -190,3 +190,44 @@ func TestSecretManager_Clear(t *testing.T) {
 
 	assert.Empty(t, sm.secrets)
 }
+
+func TestSecretManager_Load_Optional(t *testing.T) {
+	tests := []struct {
+		name   string
+		from   SecretSource
+		stored map[string]string
+	}{
+		{name: "env not set", from: SecretSource{Env: "NONEXISTENT_VAR"}},
+		{name: "file missing", from: SecretSource{File: "/nonexistent/path"}},
+		{name: "not granted", from: SecretSource{Store: "token"}, stored: map[string]string{}},
+		{name: "no store", from: SecretSource{Store: "token"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			sm := NewSecretManager()
+			sm.stored = tt.stored
+			require.NoError(t, sm.Load([]SecretDeclaration{{Name: "my_secret", From: tt.from, Optional: true}}))
+
+			value, ok := sm.Get("my_secret")
+			assert.True(t, ok)
+			assert.Empty(t, value)
+		})
+	}
+
+	t.Run("granted", func(t *testing.T) {
+		sm := NewSecretManager()
+		sm.stored = map[string]string{"token": "s3cret"}
+		require.NoError(t, sm.Load([]SecretDeclaration{{Name: "my_secret", From: SecretSource{Store: "token"}, Optional: true}}))
+
+		value, _ := sm.Get("my_secret")
+		assert.Equal(t, "s3cret", value)
+	})
+
+	// a secret which exists but can't be read is a misconfiguration, not a missing secret
+	t.Run("unreadable file", func(t *testing.T) {
+		sm := NewSecretManager()
+		err := sm.Load([]SecretDeclaration{{Name: "my_secret", From: SecretSource{File: t.TempDir()}, Optional: true}})
+
+		assert.ErrorIs(t, err, ErrSecretFileRead)
+	})
+}
