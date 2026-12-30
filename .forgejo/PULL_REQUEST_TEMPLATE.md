@@ -1,0 +1,3 @@
+- [ ] Commits follow [Conventional Commits](https://www.conventionalcommits.org) and state why the change is needed
+- [ ] Code follows the existing style and conventions of the project
+- [ ] I agree to the CLA in `CLA.md` and my commit email is listed in `CLA-SIGNATURES.md`
