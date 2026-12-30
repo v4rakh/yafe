@@ -1,0 +1,51 @@
+# Reports the latest release of GitHub repositories to upda.
+# Inputs: upda_url, webhook_id, repos (e.g. "crazy-max/diun containrrr/shoutrrr"), host and github_api (optional)
+# Secrets: upda-webhook-token, github-token (optional, for private repositories and a higher rate limit)
+runs-on: host
+tools:
+  - name: curl
+  - name: jq
+secrets:
+  - name: token
+    from:
+      store: upda-webhook-token
+  - name: api_token
+    optional: true
+    from:
+      store: github-token
+steps:
+  - name: report
+    kind: shell
+    cmd: |
+      set -euo pipefail
+      : "${YAFE_INPUT_UPDA_URL:?input upda_url is required}" "${YAFE_INPUT_WEBHOOK_ID:?input webhook_id is required}"
+      : "${YAFE_INPUT_REPOS:?input repos is required}"
+      api=${YAFE_INPUT_GITHUB_API:-https://api.github.com}
+      auth=(-H 'Accept: application/vnd.github+json')
+      if [ -n "${{ secrets.api_token }}" ]; then
+        auth+=(-H "Authorization: Bearer ${{ secrets.api_token }}")
+      fi
+
+      report() {
+        jq -n --arg a "$1" --arg v "$2" --arg h "${YAFE_INPUT_HOST:-$HOSTNAME}" --argjson m "$3" \
+          '{application: $a, version: $v, host: $h, metadata: $m}' |
+          curl -fsS -o /dev/null -X POST "$YAFE_INPUT_UPDA_URL/api/v1/webhooks/$YAFE_INPUT_WEBHOOK_ID" \
+            -H 'Content-Type: application/json' -H "X-Webhook-Token: ${{ secrets.token }}" --data-binary @-
+      }
+
+      failed=0
+      for repo in $YAFE_INPUT_REPOS; do
+        if ! release=$(curl -fsS "${auth[@]}" "$api/repos/$repo/releases/latest"); then
+          echo "[$repo] failed to fetch the latest release" >&2
+          failed=1
+          continue
+        fi
+        tag=$(jq -r '.tag_name' <<<"$release")
+        if ! report "$repo" "$tag" "$(jq -c '{link: .html_url}' <<<"$release")"; then
+          echo "[$repo] failed to report $tag" >&2
+          failed=1
+          continue
+        fi
+        echo "[$repo] $tag"
+      done
+      exit "$failed"

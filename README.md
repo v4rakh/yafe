@@ -363,6 +363,8 @@ steps:
           curl -H "X-Token: ${{ secrets.deploy_token }}" https://deploy.example.com
 ```
 
+Ready-made flows which report updates to [upda](https://git.myservermanager.com/varakh/upda), e.g. pending OS
+packages or newer container images, are in [`_doc/contrib/flows`](_doc/contrib/flows).
 
 ## Configuration
 

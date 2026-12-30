@@ -1,0 +1,66 @@
+# Reports the pending package updates of this host to upda, one update per package.
+# Inputs: upda_url, webhook_id, host (optional)
+runs-on: host
+tools:
+  - name: curl
+  - name: jq
+secrets:
+  - name: token
+    from:
+      store: upda-webhook-token
+steps:
+  - name: report
+    kind: shell
+    cmd: |
+      set -euo pipefail
+      : "${YAFE_INPUT_UPDA_URL:?input upda_url is required}" "${YAFE_INPUT_WEBHOOK_ID:?input webhook_id is required}"
+
+      report() {
+        jq -n --arg a "$1" --arg v "$2" --arg h "${YAFE_INPUT_HOST:-$HOSTNAME}" --argjson m "$3" \
+          '{application: $a, version: $v, host: $h, metadata: $m}' |
+          curl -fsS -o /dev/null -X POST "$YAFE_INPUT_UPDA_URL/api/v1/webhooks/$YAFE_INPUT_WEBHOOK_ID" \
+            -H 'Content-Type: application/json' -H "X-Webhook-Token: ${{ secrets.token }}" --data-binary @-
+      }
+
+      # each line: name, available version, installed version (empty if unknown)
+      if command -v apt >/dev/null; then
+        manager=apt
+        # bash/stable 5.2.15-2+b8 amd64 [upgradable from: 5.2.15-2+b7]
+        updates=$(apt list --upgradable 2>/dev/null |
+          sed -n 's|^\([^/]*\)/[^ ]* \([^ ]*\) .*\[upgradable from: \([^]]*\)\]$|\1 \2 \3|p')
+      elif command -v dnf >/dev/null; then
+        manager=dnf
+        # exit code 100 means updates are available; lines: name.arch version repository
+        rc=0
+        out=$(dnf -q check-update) || rc=$?
+        if [ "$rc" -ne 0 ] && [ "$rc" -ne 100 ]; then
+          echo "dnf check-update failed with exit code $rc" >&2
+          exit 1
+        fi
+        updates=$(awk '/^Obsoleting/ {exit} /^[^[:space:]]/ && NF == 3 && $1 ~ /\./ {sub(/\.[^.]*$/, "", $1); print $1, $2}' <<<"$out")
+      elif command -v apk >/dev/null; then
+        manager=apk
+        # musl-1.2.4-r2   < 1.2.4-r3
+        updates=$(apk version -l '<' | awk '$2 == "<" {
+          name = $1; sub(/-[^-]+-r[0-9]+$/, "", name)
+          print name, $3, substr($1, length(name) + 2)
+        }')
+      else
+        echo "no supported package manager found (apt, dnf, apk)" >&2
+        exit 1
+      fi
+
+      failed=0
+      count=0
+      while read -r name version installed; do
+        [ -n "$name" ] || continue
+        meta=$(jq -nc --arg m "$manager" --arg i "$installed" '{manager: $m} + if $i == "" then {} else {installed: $i} end')
+        if ! report "$name" "$version" "$meta"; then
+          echo "[$name] failed to report $version" >&2
+          failed=1
+          continue
+        fi
+        count=$((count + 1))
+      done <<<"$updates"
+      echo "$manager: reported $count pending updates"
+      exit "$failed"

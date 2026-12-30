@@ -1,0 +1,33 @@
+# Runs diun once and reports new and updated images to upda through a webhook of type diun.
+# Inputs: upda_url, webhook_id, config and db_path (optional)
+runs-on: host
+tools:
+  - name: diun
+secrets:
+  - name: token
+    from:
+      store: upda-webhook-token
+steps:
+  - name: diun
+    kind: shell
+    timeout: 30m
+    cmd: |
+      set -euo pipefail
+      : "${YAFE_INPUT_UPDA_URL:?input upda_url is required}" "${YAFE_INPUT_WEBHOOK_ID:?input webhook_id is required}"
+      db=${YAFE_INPUT_DB_PATH:-${XDG_STATE_HOME:-$HOME/.local/state}/yafe-diun/diun.db}
+      mkdir -p "$(dirname "$db")"
+
+      args=(--grpc-authority 127.0.0.1:42286 --log-nocolor)
+      if [ -n "${YAFE_INPUT_CONFIG:-}" ]; then
+        args+=(--config "$YAFE_INPUT_CONFIG")
+      else
+        export DIUN_PROVIDERS_DOCKER=true DIUN_PROVIDERS_DOCKER_WATCHBYDEFAULT=true
+      fi
+
+      # without a schedule, diun checks once and exits; header names contain dashes, which only env can set
+      env DIUN_DB_PATH="$db" \
+        DIUN_NOTIF_WEBHOOK_ENDPOINT="$YAFE_INPUT_UPDA_URL/api/v1/webhooks/$YAFE_INPUT_WEBHOOK_ID" \
+        DIUN_NOTIF_WEBHOOK_METHOD=POST \
+        "DIUN_NOTIF_WEBHOOK_HEADERS_CONTENT-TYPE=application/json" \
+        "DIUN_NOTIF_WEBHOOK_HEADERS_X-WEBHOOK-TOKEN=${{ secrets.token }}" \
+        diun serve "${args[@]}"

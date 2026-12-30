@@ -1,0 +1,110 @@
+# Reports running containers whose image tag points to a newer image in its registry to upda.
+# Inputs: upda_url, webhook_id, runtime (optional, docker or podman), host (optional)
+runs-on: host
+tools:
+  - name: curl
+  - name: jq
+secrets:
+  - name: token
+    from:
+      store: upda-webhook-token
+steps:
+  - name: report
+    kind: shell
+    cmd: |
+      set -euo pipefail
+      : "${YAFE_INPUT_UPDA_URL:?input upda_url is required}" "${YAFE_INPUT_WEBHOOK_ID:?input webhook_id is required}"
+
+      report() {
+        jq -n --arg a "$1" --arg v "$2" --arg h "${YAFE_INPUT_HOST:-$HOSTNAME}" --argjson m "$3" \
+          '{application: $a, version: $v, host: $h, metadata: $m}' |
+          curl -fsS -o /dev/null -X POST "$YAFE_INPUT_UPDA_URL/api/v1/webhooks/$YAFE_INPUT_WEBHOOK_ID" \
+            -H 'Content-Type: application/json' -H "X-Webhook-Token: ${{ secrets.token }}" --data-binary @-
+      }
+
+      # prints registry, repository and tag of an image reference, with Docker Hub's defaults
+      parse() {
+        local rest=$1 registry=docker.io tag=latest first=${1%%/*}
+        if [[ $rest == */* && ($first == *.* || $first == *:* || $first == localhost) ]]; then
+          registry=$first
+          rest=${rest#*/}
+        fi
+        if [[ ${rest##*/} == *:* ]]; then
+          tag=${rest##*:}
+          rest=${rest%:*}
+        fi
+        if [[ $registry == docker.io && $rest != */* ]]; then
+          rest=library/$rest
+        fi
+        echo "$registry $rest $tag"
+      }
+
+      # prints the digest a tag points to, with an anonymous token if the registry asks for one
+      remote_digest() {
+        local host=$1 scheme=https headers challenge realm service token
+        [[ $host == docker.io ]] && host=registry-1.docker.io
+        # like Docker, registries on the loopback interface are reached without TLS
+        [[ $host == localhost* || $host == 127.* ]] && scheme=http
+        local url="$scheme://$host/v2/$2/manifests/$3"
+        local accept=(
+          -H 'Accept: application/vnd.oci.image.index.v1+json'
+          -H 'Accept: application/vnd.docker.distribution.manifest.list.v2+json'
+          -H 'Accept: application/vnd.oci.image.manifest.v1+json'
+          -H 'Accept: application/vnd.docker.distribution.manifest.v2+json'
+        )
+        headers=$(curl -sS -I "${accept[@]}" "$url" | tr -d '\r')
+        if grep -q '^HTTP/[0-9.]* 401' <<<"$headers"; then
+          challenge=$(grep -i '^www-authenticate: bearer' <<<"$headers") || return 1
+          realm=$(sed -n 's/.*realm="\([^"]*\)".*/\1/p' <<<"$challenge")
+          service=$(sed -n 's/.*service="\([^"]*\)".*/\1/p' <<<"$challenge")
+          token=$(curl -fsS -G "$realm" --data-urlencode "service=$service" \
+            --data-urlencode "scope=repository:$2:pull" | jq -r '.token // .access_token')
+          headers=$(curl -fsS -I "${accept[@]}" -H "Authorization: Bearer $token" "$url" | tr -d '\r')
+        fi
+        grep -i '^docker-content-digest:' <<<"$headers" | awk '{print $2}' | grep .
+      }
+
+      runtime=${YAFE_INPUT_RUNTIME:-}
+      if [ -z "$runtime" ]; then
+        if command -v docker >/dev/null; then
+          runtime=docker
+        elif command -v podman >/dev/null; then
+          runtime=podman
+        else
+          echo "neither docker nor podman found" >&2
+          exit 1
+        fi
+      fi
+
+      containers=$("$runtime" ps --format '{{.ID}} {{.Names}} {{.Image}}')
+      failed=0
+      while read -r id name image; do
+        [ -n "$id" ] || continue
+        # pinned by digest or started from an image ID: there is no tag to follow
+        if [[ $image == *@* || $image =~ ^(sha256:)?[0-9a-f]{12,64}$ ]]; then
+          echo "[$name] skipped, $image has no tag"
+          continue
+        fi
+        read -r registry repository tag < <(parse "$image")
+        if ! remote=$(remote_digest "$registry" "$repository" "$tag"); then
+          echo "[$name] failed to look up $image in its registry" >&2
+          failed=1
+          continue
+        fi
+        local_digests=$("$runtime" image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' \
+          "$("$runtime" inspect --format '{{.Image}}' "$id")")
+        if grep -q "@$remote\$" <<<"$local_digests"; then
+          echo "[$name] $image is up to date"
+          continue
+        fi
+        app=$registry/$repository
+        app=${app#docker.io/}
+        app=${app#library/}
+        if ! report "$app" "$tag" "$(jq -nc --arg d "$remote" '{digest: $d}')"; then
+          echo "[$name] failed to report $image" >&2
+          failed=1
+          continue
+        fi
+        echo "[$name] $image has a newer image: $remote"
+      done <<<"$containers"
+      exit "$failed"
