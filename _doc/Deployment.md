@@ -102,9 +102,9 @@ as failed. The volume is kept when the chart is uninstalled, `persistence.existi
 ## Native deployment
 
 Download the binary for your operating system from the
-[releases](https://git.myservermanager.com/varakh/yafe/releases), make it executable, e.g., with `chmod +x yafe`, and
-start the daemon with `yafe serve`. See [Usage](./Usage.md) for running flows and [Configuration](./Configuration.md)
-for its options.
+[releases](https://git.myservermanager.com/varakh/yafe/releases), check it against the release's `SHA256SUMS`, make it
+executable, e.g., with `chmod +x yafe`, and start the daemon with `yafe serve`. See [Usage](./Usage.md) for running
+flows and [Configuration](./Configuration.md) for its options.
 
 ### Nix
 

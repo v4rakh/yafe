@@ -99,6 +99,7 @@ build-web: dependencies-web
 	cd ${WEB_DIR}; $(PNPM) run build
 
 build-all: build-freebsd-amd64 build-freebsd-arm64 build-darwin-amd64 build-darwin-arm64 build-linux-amd64 build-linux-arm64
+	cd ${BIN_DIR}; sha256sum yafe-* > SHA256SUMS
 
 build-freebsd-amd64: build-web
 	GOOS=freebsd GOARCH=amd64 $(GO) build -tags embed -trimpath -ldflags="-s -w" -o ${BIN_DIR}/yafe-freebsd-amd64 ${CMD_GO_FILES}
