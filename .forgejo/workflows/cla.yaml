@@ -1,0 +1,23 @@
+on:
+  pull_request:
+    types: [ opened, synchronize, reopened ]
+jobs:
+  cla:
+    runs-on: native
+    steps:
+      - uses: actions/checkout@v4.4.0
+        name: Checkout
+        with:
+          fetch-depth: 0
+      - name: CLA signatures
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          missing=$(git log --format=%ae "$BASE..$HEAD" | sort -u \
+            | while read -r email; do grep -qiF "| $email |" CLA-SIGNATURES.md || echo "$email"; done)
+          if [ -n "$missing" ]; then
+            echo "Commit authors without a signature in CLA-SIGNATURES.md (see CLA.md):"
+            echo "$missing"
+            exit 1
+          fi
